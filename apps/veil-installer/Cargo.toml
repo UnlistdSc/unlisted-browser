@@ -1,0 +1,40 @@
+[package]
+name = "veil-installer"
+description = "Unlisted Setup: offline per-user installer and uninstaller (GPUI)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "veil-installer"
+path = "src/main.rs"
+
+[dependencies]
+gpui = { workspace = true, default-features = false }
+veil-design.workspace = true
+veil-platform.workspace = true
+async-channel.workspace = true
+raw-window-handle.workspace = true
+sha2 = "0.10"
+# Decoder only; the encoder lives in xtask.
+zstd = { version = "0.13", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+embed-resource = "3"

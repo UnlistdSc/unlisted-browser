@@ -1,0 +1,10 @@
+[package]
+name = "veil-engine"
+description = "Engine-agnostic browser engine contract (commands, events, ids). No engine types leak past this crate."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-channel.workspace = true

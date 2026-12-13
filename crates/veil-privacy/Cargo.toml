@@ -1,0 +1,16 @@
+[package]
+name = "veil-privacy"
+description = "Content blocking (adblock-rust) and privacy policy. Implements veil_engine::RequestFilter. No UI, no CEF."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+veil-engine.workspace = true
+adblock.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

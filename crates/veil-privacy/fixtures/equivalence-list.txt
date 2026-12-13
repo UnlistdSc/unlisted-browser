@@ -1,0 +1,70 @@
+! Title: VEIL equivalence fixture (bare ||host^ rules and every rule kind that interacts with them)
+! Used by src/equivalence.rs: the compact host set must decide exactly as adblock-rust alone.
+||tracker.test^
+||ads.example.org^
+  ||spaces.test^
+||dup.test^
+||dup.test^
+||b.c^
+||bb.cc^
+||com^
+||zz^
+||a.b^
+||x-y_z.test^
+||1.2.3.4^
+||xn--80ak6aa92e.com^
+||xn--zz^
+||UPPER.test^
+||trailing.test.^
+||.leading.test^
+||double..dot.test^
+||é.test^
+||long-label-host-with-many-parts.a.b.c.d.test^
+||test.tracker.test^
+! $badfilter, also across lists and in another case
+||bad.test^
+||bad.test^$badfilter
+||bad2.test^
+||BAD2.test^$badfilter
+||allbad.test^
+||allbad.test^$all,badfilter
+||bad3.test^
+! exceptions and $important
+||allowed.test^
+@@||allowed.test^$script
+||imp.test^
+@@||imp.test^
+||imp.test^$important
+||ex.test^
+@@||sub.ex.test^
+@@||ex.test/ok/
+||doc.test^
+@@||doc.test^$document
+||third.test^
+@@||third.test^$third-party
+||frame.test^
+@@||frame.test^$subdocument,domain=news.example
+||everywhere.test^
+@@*$domain=trusted.example
+! other rule kinds on the same hosts
+||redir.test^
+||redir.test/x.js$script,redirect=noopjs
+||rp.test^
+$removeparam=utm_source
+||csp.test^
+||csp.test^$csp=script-src 'none'
+||tagged.test^$tag=x
+||opt.test^$third-party
+||img.test^$image
+||path.test/ads/
+/banner/ad1/
+-ad-banner.
+||www.news.example^$generichide
+@@||news.example^$generichide
+! cosmetic
+news.example##.promo-box
+##.ad-banner
+###sponsor
+##.adbox > div
+example.org#@#.ad-banner
+tracker.test##.x

@@ -1,0 +1,8 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Fixture: permission</title></head>
+<body style="font:16px sans-serif;background:#fff">
+<h1>Permission fixture</h1>
+<p id="out">Requesting notification permission on click…</p>
+<button id="ask" style="font-size:20px;padding:20px 40px" onclick="Notification.requestPermission().then(r=>document.getElementById('out').textContent='notifications: '+r)">Ask</button>
+<p>Used by scripts/veil-test.ps1 runs to show the site permission prompt card. Deny it; no network access involved.</p>
+</body></html>

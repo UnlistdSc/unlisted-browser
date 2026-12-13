@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Fixture: background load</title>
+<style>body{font:16px system-ui;margin:40px}</style></head>
+<body><h1>Background load fixture</h1>
+<p>Navigates to plain.html after 4 s, so a tab left in the background finishes a load
+while another tab is active (tab strip "unread" dot).</p>
+<script>setTimeout(function () { location.href = "plain.html"; }, 4000);</script></body></html>

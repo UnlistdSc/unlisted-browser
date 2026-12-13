@@ -1,0 +1,10 @@
+[package]
+name = "veil-motion"
+description = "VEIL motion engine: tokens, easing, springs, retargetable values, resolved motion config. Pure Rust, no GPUI, no CEF."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+veil-core.workspace = true

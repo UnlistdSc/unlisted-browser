@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>clicks 0</title>
+<style>body{font:16px system-ui;margin:40px;background:#fff;color:#111}</style></head>
+<body><h1>Click counter</h1>
+<p>Every mouse press that reaches the page increments the number in the window title.</p>
+<script>let n = 0; addEventListener('mousedown', () => { n++; document.title = 'clicks ' + n; }, true);</script>
+</body></html>

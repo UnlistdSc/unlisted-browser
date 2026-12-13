@@ -1,0 +1,83 @@
+﻿[workspace]
+resolver = "3"
+members = [
+    "apps/veil-desktop",
+    "apps/veil-installer",
+    "crates/veil-engine",
+    "crates/veil-cef",
+    "crates/veil-core",
+    "crates/veil-storage",
+    "crates/veil-design",
+    "crates/veil-ui",
+    "crates/veil-privacy",
+    "crates/veil-motion",
+    "crates/veil-import",
+    "crates/veil-platform",
+    "crates/veil-update",
+    "crates/veil-suggest",
+    "crates/veil-reader",
+    "crates/veil-translate",
+    "crates/veil-account",
+    "xtask",
+]
+
+[workspace.package]
+version = "0.7.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[workspace.dependencies]
+# Engine. Pinned exactly: CEF binaries, bindings and the C++ wrapper must match.
+cef = { version = "=158.1.0", default-features = false }
+# UI. Pinned exactly: GPUI has no stability guarantees between releases.
+gpui = { version = "=0.2.2" }
+
+windows = { version = "0.61" }
+async-channel = "2"
+parking_lot = "0.12"
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"
+serde_json = "1"
+rusqlite = { version = "0.43", features = ["bundled"] }
+tempfile = "3"
+# Pinned exactly: veil-privacy replays adblock-rust's token selection (crates/veil-privacy/src/split.rs).
+adblock = { version = "=0.13.6", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std"] }
+raw-window-handle = "0.6"
+url = "2"
+thiserror = "2"
+anyhow = "1"
+
+veil-engine = { path = "crates/veil-engine" }
+veil-cef = { path = "crates/veil-cef" }
+veil-core = { path = "crates/veil-core" }
+veil-storage = { path = "crates/veil-storage" }
+veil-design = { path = "crates/veil-design" }
+veil-ui = { path = "crates/veil-ui" }
+veil-privacy = { path = "crates/veil-privacy" }
+veil-motion = { path = "crates/veil-motion" }
+veil-import = { path = "crates/veil-import" }
+veil-platform = { path = "crates/veil-platform" }
+veil-update = { path = "crates/veil-update" }
+veil-suggest = { path = "crates/veil-suggest" }
+veil-reader = { path = "crates/veil-reader" }
+veil-translate = { path = "crates/veil-translate" }
+veil-account = { path = "crates/veil-account" }
+
+[profile.dev]
+# Keep dependencies fast while our own code stays debuggable.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+debug = "line-tables-only"
+panic = "abort"
+
+# GPUI 0.2.2 with VEIL's patches (vendor/gpui/VEIL_PATCHES.md). Same version as the pin
+# above; remove this once the fixes exist upstream.
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }

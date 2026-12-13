@@ -1,0 +1,17 @@
+[package]
+name = "veil-suggest"
+description = "VEIL live search suggestions: eligibility, debounce, anonymous https fetch, strict OpenSearch parsing."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+veil-core.workspace = true
+serde_json.workspace = true
+url.workspace = true
+thiserror.workspace = true
+
+# The anonymous WinHTTP GET transport is shared with the updater.
+[target.'cfg(windows)'.dependencies]
+veil-update.workspace = true

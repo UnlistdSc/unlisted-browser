@@ -1,0 +1,30 @@
+[package]
+name = "veil-account"
+description = "Optional Unlisted account: sign-in to the unlisted mail API and end-to-end encrypted sync of settings, bookmarks and history (D-042)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+veil-core.workspace = true
+veil-storage.workspace = true
+veil-update.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+sha2 = "0.10"
+zstd = { version = "0.13", default-features = false }
+base64 = "0.22"
+getrandom = "0.3"
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Credentials"] }
+
+[dev-dependencies]
+tempfile.workspace = true

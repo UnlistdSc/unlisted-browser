@@ -1,0 +1,9 @@
+! VEIL test filter list (EasyList syntax). Hand-written; not a real list.
+! Title: veil test list
+||tracker.test^
+||ads.test^$third-party
+/banner/*$image
+@@||ads.test/allowed^
+||cdn-widget.test^$script,third-party
+! cosmetic rule (parsed, not applied by the network filter)
+example.com##.ad-banner

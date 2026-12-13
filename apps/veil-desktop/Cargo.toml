@@ -1,0 +1,43 @@
+[package]
+name = "veil-desktop"
+description = "Unlisted desktop application. Built as unlisted.dll and launched by CEF's sandbox bootstrap (Unlisted.exe)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# The DLL's base name must equal the executable's: bootstrap `Unlisted.exe` loads `Unlisted.dll`
+# (Windows file names are case-insensitive; `cargo xtask bundle` copies `unlisted.dll` to
+# `dist/<profile>/Unlisted.dll`). Lower case here: a crate name must be snake case.
+name = "unlisted"
+crate-type = ["cdylib"]
+
+[dependencies]
+veil-engine.workspace = true
+veil-cef.workspace = true
+veil-ui.workspace = true
+veil-core.workspace = true
+veil-storage.workspace = true
+veil-privacy.workspace = true
+cef.workspace = true
+gpui = { workspace = true, default-features = false }
+raw-window-handle.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_System_Com",
+] }
+
+[features]
+# Dev-only UI test hooks (scripts/veil-test.ps1). Debug builds only.
+ui-test-hooks = ["veil-ui/ui-test-hooks"]
+# Diagnostics only: counts live Rust heap bytes per thread class, logged every 5 s
+# (docs/PERFORMANCE.md). Never enabled in shipped builds.
+alloc-stats = []

@@ -1,0 +1,5 @@
+! Second list: duplicates and a $badfilter for a rule of the first list.
+||dup.test^
+||bad3.test^$badfilter
+||second.test^
+@@||second.test^$image

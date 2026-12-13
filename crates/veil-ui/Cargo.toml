@@ -1,0 +1,37 @@
+[package]
+name = "veil-ui"
+description = "Unlisted GPUI interface: components and browser chrome. Talks to the engine only via veil-engine."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+veil-design.workspace = true
+veil-engine.workspace = true
+veil-core.workspace = true
+veil-storage.workspace = true
+veil-import.workspace = true
+veil-platform.workspace = true
+veil-update.workspace = true
+veil-suggest.workspace = true
+veil-reader.workspace = true
+veil-motion.workspace = true
+veil-translate.workspace = true
+veil-account.workspace = true
+url.workspace = true
+image = { version = "0.25.1", default-features = false, features = ["png", "jpeg", "webp"] }
+smallvec = "1.6"
+gpui = { workspace = true, default-features = false }
+raw-window-handle.workspace = true
+tracing.workspace = true
+unicode-segmentation = "1"
+serde_json = { workspace = true, optional = true }
+async-channel.workspace = true
+
+[features]
+# Dev-only UI test hooks (state dump for scripted Tier 1 checks). Refused in release builds.
+ui-test-hooks = ["dep:serde_json"]
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Graphics_Dwm", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging", "Win32_System_Power", "Win32_System_Registry", "Win32_Globalization", "Win32_UI_Shell", "Win32_System_Com", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_Threading", "Wdk_System_Threading"] }

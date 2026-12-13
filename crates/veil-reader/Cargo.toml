@@ -1,0 +1,10 @@
+[package]
+name = "veil-reader"
+description = "VEIL reader mode: finds the article in a page's HTML and returns it as plain structured text. Pure; no network, no UI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+html5ever = "0.40"
