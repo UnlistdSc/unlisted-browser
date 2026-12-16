@@ -197,9 +197,35 @@ fn fav_icon(icon: Option<std::sync::Arc<gpui::RenderImage>>, url: &str, title: &
     }
 }
 
+/// How the names under the tiles are drawn.
+#[derive(Clone, Copy)]
+pub(super) struct Names {
+    pub fg: gpui::Hsla,
+    pub muted: gpui::Hsla,
+    /// On a photograph: full strength, with a soft shadow of the opposite shade.
+    pub photo: bool,
+}
+
+impl Names {
+    /// One name, `hv` (0..1) hovered.
+    fn draw(self, name: SharedString, hv: f32) -> Div {
+        let line = |colour: gpui::Hsla| div().w_full().px(px(2.0)).text_center().truncate().text_size(px(k::FAVORITE)).text_color(colour).child(name.clone());
+        let shade = if self.fg.l > 0.5 { gpui::black() } else { gpui::white() };
+        // Light text takes a soft dark halo; dark text only a light edge, or it would look blurred.
+        let under: &[(f32, f32, f32)] = if self.fg.l > 0.5 { &[(0.0, 1.0, 0.45), (0.0, 2.0, 0.20), (1.0, 1.0, 0.16), (-1.0, 1.0, 0.16)] } else { &[(0.0, 1.0, 0.35)] };
+        div()
+            .relative()
+            .w_full()
+            .when(self.photo, |d| {
+                d.children(under.iter().map(|&(x, y, a)| div().absolute().left(px(x)).right(px(-x)).top(px(y)).child(line(shade.opacity(a)))))
+            })
+            .child(line(if self.photo { self.fg } else { Tokens::mix(self.muted, self.fg, hv) }))
+    }
+}
+
 impl BrowserWindow {
     /// The row of favourites (and most visited sites), rising into place `ms` into the entrance.
-    pub(super) fn ntp_favs(&mut self, t: &Tokens, fg: gpui::Hsla, muted: gpui::Hsla, ms: f32, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn ntp_favs(&mut self, t: &Tokens, names: Names, ms: f32, cx: &mut Context<Self>) -> AnyElement {
         let nt = app::settings(cx).new_tab.clone();
         let rows = usize::from(nt.top_site_rows.clamp(1, 2));
         let limit = NTP_TILES_PER_ROW * rows;
@@ -212,10 +238,10 @@ impl BrowserWindow {
             .max_w(px(k::FAV_W * NTP_TILES_PER_ROW as f32 + k::FAV_SPACING * (NTP_TILES_PER_ROW - 1) as f32 + 1.0));
         let n = sites.len();
         for (i, site) in sites.into_iter().enumerate() {
-            let tile = self.ntp_fav_tile(i, &site, fg, muted, t, cx);
+            let tile = self.ntp_fav_tile(i, &site, names, t, cx);
             row = row.child(risen(div().child(tile), rise(ms, k::FAVS_DELAY + k::FAV_STAGGER * i as u64)));
         }
-        let add = self.ntp_add_tile(muted, t, cx);
+        let add = self.ntp_add_tile(t, cx);
         row = row.child(risen(div().child(add), rise(ms, k::FAVS_DELAY + k::FAV_STAGGER * n as u64)));
         row.into_any_element()
     }
@@ -259,7 +285,7 @@ impl BrowserWindow {
     }
 
     /// One favourite or most visited site.
-    fn ntp_fav_tile(&mut self, i: usize, site: &NtpSite, fg: gpui::Hsla, muted: gpui::Hsla, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn ntp_fav_tile(&mut self, i: usize, site: &NtpSite, names: Names, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let key = ("ntp-fav", i as u64);
         let hv = self.shell_anim.hover(key);
         let icon = self.ntp_site_icon(&site.url, cx);
@@ -269,7 +295,13 @@ impl BrowserWindow {
         let label: SharedString = if site.bookmark.is_some() && !own.is_empty() && own != tile_label(&site.url) {
             own.to_owned().into()
         } else {
-            site_name(&site.url, own).or_else(|| self.ntp_known_name(&site.url)).unwrap_or_else(|| tile_label(&site.url)).into()
+            // A well-known site by its name: its last page may have been anything ("x at DuckDuckGo").
+            well_known(&crate::monogram::domain(&site.url))
+                .map(str::to_owned)
+                .or_else(|| site_name(&site.url, own))
+                .or_else(|| self.ntp_known_name(&site.url))
+                .unwrap_or_else(|| tile_label(&site.url))
+                .into()
         };
         // The control on the face's corner: "…" (edit) on a favourite, × on a most visited site.
         let ctl_id = format!("ntp-fav-ctl-{i}");
@@ -324,16 +356,7 @@ impl BrowserWindow {
             .rounded(px(t.r_ctl))
             .cursor_pointer()
             .child(face)
-            .child(
-                div()
-                    .w_full()
-                    .px(px(2.0))
-                    .text_center()
-                    .truncate()
-                    .text_size(px(k::FAVORITE))
-                    .text_color(Tokens::mix(muted, fg, hv))
-                    .child(label),
-            )
+            .child(names.draw(label, hv))
             .children(self.probe(format!("ntp-fav-{i}")));
         if let Some((id, pos)) = site.bookmark {
             let accent = t.accent;
@@ -349,10 +372,10 @@ impl BrowserWindow {
     }
 
     /// The last tile: adds a favourite.
-    fn ntp_add_tile(&mut self, muted: gpui::Hsla, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+    fn ntp_add_tile(&mut self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
         let key = ("ntp-fav-add", 0);
         let hv = self.shell_anim.hover(key);
-        let face = Self::ntp_fav_face(hv, crate::assets::icon("plus", 20.0, Tokens::mix(muted, t.text, hv)).into_any_element(), t);
+        let face = Self::ntp_fav_face(hv, crate::assets::icon("plus", 20.0, Tokens::mix(t.muted, t.text, hv)).into_any_element(), t);
         let tile = div()
             .id(element_id(key))
             .relative()
@@ -366,7 +389,6 @@ impl BrowserWindow {
             .rounded(px(t.r_ctl))
             .cursor_pointer()
             .child(face)
-            .child(div().w_full().text_center().text_size(px(k::FAVORITE)).text_color(muted).child("Add"))
             .children(self.probe("ntp-fav-add"));
         let tile = self.shell_hover(tile, key, cx).tooltip(crate::tooltip::tooltip("Add a favourite"));
         focusable(tile, t, act(cx, |this, window, cx| this.ntp_fav_edit_open(None, "", "", window, cx))).into_any_element()

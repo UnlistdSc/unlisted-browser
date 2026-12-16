@@ -1,9 +1,9 @@
 //! The welcome page (`veil://welcome`, in a browser tab): header, step navigation, footer and
 //! the Skip confirmation. The bodies of the individual steps live in `steps.rs`.
 //!
-//! Visual rules (redesign PRD, phase 0 follow-up): flat surface, left-aligned type, one
-//! short opacity fade per step, a plain "2 / 4" counter. No washes, no progress pills, no
-//! lifting cards, no springs.
+//! The welcome is the chosen scene's photograph over the whole page; on the next step it moves
+//! aside (`stage.rs`) and the choices open on the left. Flat surface, left-aligned type, one
+//! short fade per step, a plain "2 / 4" counter; the main button is always at the same place.
 
 use std::rc::Rc;
 
@@ -13,7 +13,8 @@ use gpui::{
 };
 use veil_platform::default_browser::{self, DefaultStatus};
 
-use super::import_step::ImportState;
+use super::import_step::{ImportState, Phase};
+use super::stage::{INSET, Stage};
 use crate::settings_window::settings::controls::{Act, ButtonKind, Pal, button, interactive, pump, set_motion};
 use crate::settings_window::settings::fx;
 
@@ -28,19 +29,20 @@ use crate::theme::ThemeExt;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Step {
     Welcome,
-    Import,
+    Scene,
     Layout,
-    Appearance,
+    Import,
     Done,
 }
 
-pub(super) const STEPS: [Step; 5] = [Step::Welcome, Step::Import, Step::Layout, Step::Appearance, Step::Done];
+pub(super) const STEPS: [Step; 5] = [Step::Welcome, Step::Scene, Step::Layout, Step::Import, Step::Done];
 
-const CAPTION_H: f32 = 48.0;
-const FOOTER_H: f32 = 64.0;
-/// The flow's frame inside the page: centred, at most this big.
-const FRAME_W: f32 = 960.0;
-const FRAME_H: f32 = 700.0;
+const CAPTION_H: f32 = 64.0;
+const FOOTER_H: f32 = 76.0;
+/// Without the photograph beside them the choices are centred, at most this wide.
+const FRAME_W: f32 = 640.0;
+/// Space around the welcome's text on the photograph.
+const HERO_PAD: f32 = 52.0;
 
 /// The flow finished or was skipped: the hosting tab closes.
 pub(crate) enum OnboardingEvent {
@@ -55,7 +57,7 @@ impl Focusable for Onboarding {
     }
 }
 /// Left edge of every text column, caption and footer included: one vertical line.
-pub(super) const GUTTER: f32 = 56.0;
+pub(super) const GUTTER: f32 = 44.0;
 /// The step transition: opacity and a small rise, scaled by the Nero motion speed.
 const FADE_MS: f32 = 240.0;
 /// The closing reveal: the page fades out over the browser behind it.
@@ -70,6 +72,7 @@ pub(crate) struct Onboarding {
     /// "Start browsing" was chosen: the page is fading out.
     pub(super) leaving: bool,
     pub(super) import: ImportState,
+    pub(super) stage: Stage,
     pub(super) default_status: DefaultStatus,
     /// Result of the last "Set as default" attempt: (text, is_error).
     pub(super) default_note: Option<(String, bool)>,
@@ -87,6 +90,12 @@ impl Onboarding {
                 cx.notify();
             }
         });
+        // The photographs leave the window's texture atlas with the page.
+        let freed = cx.on_release_in(window, |this, window, _| {
+            for img in this.stage.images() {
+                let _ = window.drop_image(img);
+            }
+        });
         // Profile detection scans the disk: keep it off the UI thread.
         cx.spawn(async move |this, cx| {
             let found = cx.background_executor().spawn(async { super::import_step::detect_profiles() }).await;
@@ -102,10 +111,11 @@ impl Onboarding {
             focus,
             confirm_skip: false,
             leaving: false,
-            import:ImportState::new(),
+            import: ImportState::new(),
+            stage: Stage::new(),
             default_status: default_browser::status(),
             default_note: None,
-            _subscriptions: vec![activation],
+            _subscriptions: vec![activation, freed],
         }
     }
 
@@ -158,6 +168,18 @@ impl Onboarding {
         cx.emit(OnboardingEvent::Done);
     }
 
+    /// Escape: asks before skipping, takes the question back, or ends the last step. (The
+    /// browser's own Escape shortcut comes first and hands it over.)
+    pub(crate) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if STEPS[self.step] == Step::Done && !self.confirm_skip {
+            self.close(window, cx);
+            return;
+        }
+        self.confirm_skip = !self.confirm_skip;
+        window.focus(&self.focus);
+        cx.notify();
+    }
+
     fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if !crate::focus_visible::keyboard() {
             crate::focus_visible::note_key(ev);
@@ -178,17 +200,7 @@ impl Onboarding {
             }
             "escape" => {
                 cx.stop_propagation();
-                if self.confirm_skip {
-                    self.confirm_skip = false;
-                    window.focus(&self.focus);
-                    cx.notify();
-                } else if STEPS[self.step] == Step::Done {
-                    self.close(window, cx);
-                } else {
-                    self.confirm_skip = true;
-                    window.focus(&self.focus);
-                    cx.notify();
-                }
+                self.escape(window, cx);
             }
             // Enter is "Next" unless the user tabbed onto a control: then it activates that.
             "enter" if on_root || !crate::focus_visible::keyboard() => {
@@ -218,18 +230,18 @@ impl Onboarding {
         div()
             .h(px(CAPTION_H))
             .flex_none()
-            .pl(px(GUTTER))
+            .px(px(GUTTER))
             .flex()
             .items_center()
-            .gap(px(12.0))
+            .justify_between()
             .text_size(px(12.0))
             .text_color(p.text3)
-            .child(crate::brand::lockup(10.0, 12.0, p.text3))
+            .child(crate::brand::lockup(12.0, 13.0, p.text2))
             .when_some(counter, |d, c| d.child(div().font_family(mono).child(SharedString::from(c))))
     }
 
-    fn ghost(id: &'static str, label: &'static str, p: &Pal, act: Act) -> Stateful<Div> {
-        let hover = p.st.hover;
+    fn ghost(id: &'static str, label: &'static str, ink: gpui::Hsla, p: &Pal, act: Act) -> Stateful<Div> {
+        let hover = ink.opacity(0.1);
         let el = div()
             .id(id)
             .h(px(32.0))
@@ -239,7 +251,7 @@ impl Onboarding {
             .rounded(px(veil_design::radius::CONTROL))
             .border_1()
             .border_color(transparent_black())
-            .text_color(p.text2)
+            .text_color(ink)
             .hover(move |s| s.bg(hover))
             .child(label);
         interactive(el, true, p, act)
@@ -253,46 +265,105 @@ impl Onboarding {
                 let _ = this.update(cx, |s, cx| s.back(window, cx));
             }
         });
-        let skip_act = self.act({
-            let this = cx.entity().downgrade();
-            move |window, cx| {
-                let _ = this.update(cx, |s, cx| {
-                    s.confirm_skip = true;
-                    window.focus(&s.focus);
-                    cx.notify();
-                });
-            }
-        });
         let next_act = self.act({
             let this = cx.entity().downgrade();
             move |window, cx| {
                 let _ = this.update(cx, |s, cx| s.next(window, cx));
             }
         });
-        // The welcome and the last step carry their own primary button in the body.
-        let middle = !matches!(step, Step::Welcome | Step::Done);
+        let finish_act = self.act({
+            let this = cx.entity().downgrade();
+            move |window, cx| {
+                let _ = this.update(cx, |s, cx| s.reveal(window, cx));
+            }
+        });
+        // While there is something to import, importing is the main button (in the body) and
+        // going on without it the quiet one.
+        let offers_import = step == Step::Import && self.import.can_import() && !matches!(self.import.phase, Phase::Done(_));
+        let right = match step {
+            Step::Done => button("done-start", "Start browsing", ButtonKind::Primary, true, p, finish_act).into_any_element(),
+            _ if offers_import => Self::ghost("onboarding-skip-step", "Skip", p.text2, p, next_act).into_any_element(),
+            _ => button("onboarding-next", "Continue", ButtonKind::Primary, true, p, next_act).into_any_element(),
+        };
         div()
             .h(px(FOOTER_H))
             .flex_none()
             .pl(px(GUTTER - 12.0))
-            .pr(px(24.0))
+            .pr(px(GUTTER))
             .flex()
             .items_center()
             .justify_between()
-            .border_t_1()
-            .border_color(p.border)
-            .child(div().flex().items_center().when(step != Step::Welcome, |d| d.child(Self::ghost("onboarding-back", "Back", p, back_act))))
+            .child(Self::ghost("onboarding-back", "Back", p.text2, p, back_act))
+            .child(right)
+    }
+
+    /// The welcome, written on the photograph: its lower part is darkened so white text reads on
+    /// any scene.
+    fn hero(&self, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.entity().downgrade();
+        let start = self.act({
+            let this = this.clone();
+            move |window, cx| {
+                let _ = this.update(cx, |s, cx| s.next(window, cx));
+            }
+        });
+        let skip = self.act(move |window, cx| {
+            let _ = this.update(cx, |s, cx| {
+                s.confirm_skip = true;
+                window.focus(&s.focus);
+                cx.notify();
+            });
+        });
+        let cfg = crate::motion::config(cx);
+        let text = div()
+            .max_w(px(620.0))
+            .flex()
+            .flex_col()
             .child(
                 div()
+                    .font_family(crate::theme::TITLE_FONT)
+                    .text_size(px(56.0))
+                    .line_height(px(62.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(gpui::white())
+                    .child("Welcome to Unlisted"),
+            )
+            .child(
+                div()
+                    .mt(px(12.0))
+                    .max_w(px(480.0))
+                    .text_size(px(15.0))
+                    .line_height(px(23.0))
+                    .text_color(gpui::white().opacity(0.88))
+                    .child("A private browser that you can make your own. Setting it up takes about a minute."),
+            )
+            .child(
+                div()
+                    .mt(px(28.0))
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
-                    // Only the welcome offers skipping everything; a step's own Skip moves on to
-                    // the next step (what was already chosen on it stays).
-                    .when(step == Step::Welcome, |d| d.child(Self::ghost("onboarding-skip", "Skip setup", p, skip_act)))
-                    .when(middle, |d| d.child(Self::ghost("onboarding-skip-step", "Skip", p, next_act.clone())))
-                    .when(middle, |d| d.child(button("onboarding-next", "Continue", ButtonKind::Primary, true, p, next_act))),
+                    .gap(px(10.0))
+                    .child(button("welcome-start", "Get started", ButtonKind::Primary, true, p, start))
+                    .child(Self::ghost("onboarding-skip", "Skip setup", gpui::white(), p, skip)),
+            );
+        let shade = gpui::linear_gradient(
+            180.0,
+            gpui::linear_color_stop(gpui::black().opacity(0.0), 0.0),
+            gpui::linear_color_stop(gpui::black().opacity(0.62), 1.0),
+        );
+        div()
+            .absolute()
+            .inset_0()
+            .child(div().absolute().left_0().right_0().bottom_0().h(gpui::relative(0.65)).bg(shade))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(HERO_PAD - INSET))
+                    .right(px(HERO_PAD - INSET))
+                    .bottom(px(HERO_PAD - INSET))
+                    .child(fade_in(text, "welcome", &cfg)),
             )
+            .into_any_element()
     }
 
     fn confirm(&self, p: &Pal, cx: &mut Context<Self>) -> Div {
@@ -366,14 +437,14 @@ pub(super) fn step_frame(title: &str, subtitle: &str, body: impl IntoElement, p:
                 .text_color(p.text2)
                 .child(SharedString::from(subtitle.to_owned())),
         )
-        .child(div().mt(px(28.0)).child(body));
+        .child(div().mt(px(24.0)).child(body));
     div().size_full().child(
         div()
             .id("onboarding-scroll")
             .size_full()
             .overflow_y_scroll()
             .px(px(GUTTER))
-            .pt(px(20.0))
+            .pt(px(12.0))
             .pb(px(24.0))
             .child(fade_in(column, "onb-step", &cfg)),
     )
@@ -401,6 +472,18 @@ impl Render for Onboarding {
         STEP_SPEED.with(|c| c.set(crate::motion::nero_speed(cx)));
         let step = STEPS[self.step];
         let mono = crate::theme::font_family(&theme.typography.mono_font, true);
+        // The welcome has the whole page; every other view opens the column.
+        let open = step != Step::Welcome || self.confirm_skip;
+        self.stage.open(open, crate::motion::nero_speed(cx));
+        let over = if !open {
+            Some(self.hero(&p, cx))
+        } else if step == Step::Layout && !self.confirm_skip {
+            Some(self.layout_preview(&p, cx))
+        } else {
+            None
+        };
+        let column_w = self.column_w(window);
+        let photo = self.photo_panel(p.surface, over, window, cx);
 
         let body: AnyElement = if self.confirm_skip {
             let cfg = crate::motion::config(cx);
@@ -410,10 +493,11 @@ impl Render for Onboarding {
             div().flex_1().min_h(px(0.0)).overflow_hidden().child(content).into_any_element()
         };
         let frame = div()
-            .w_full()
-            .max_w(px(FRAME_W))
             .h_full()
-            .max_h(px(FRAME_H))
+            .map(|d| match column_w {
+                Some(w) => d.w(px(w)),
+                None => d.w_full().max_w(px(FRAME_W)).mx_auto(),
+            })
             .flex()
             .flex_col()
             .child(self.caption(&p, mono))
@@ -421,9 +505,7 @@ impl Render for Onboarding {
             .when(!self.confirm_skip, |d| d.child(self.footer(&p, cx)));
         let root = div()
             .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
+            .relative()
             .bg(p.surface)
             .text_color(p.text)
             .font_family(crate::theme::font_family(&theme.typography.ui_font, false))
@@ -436,7 +518,8 @@ impl Render for Onboarding {
                 }
             }))
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)))
-            .child(frame);
+            .when(open, |d| d.child(frame))
+            .child(photo);
         pump(window);
         if self.leaving {
             let ms = (REVEAL_MS * crate::motion::nero_speed(cx)).round() as u64;

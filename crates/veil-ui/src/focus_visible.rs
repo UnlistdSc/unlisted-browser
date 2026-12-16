@@ -20,6 +20,11 @@ pub(crate) fn note_key(ev: &KeyDownEvent) {
     }
 }
 
+/// Called by the actions bound to Tab: a key with a binding never reaches the key-down handlers.
+pub(crate) fn note_navigation() {
+    KEYBOARD.store(true, Ordering::Relaxed);
+}
+
 /// Called from a window's mouse-down capture handler.
 pub(crate) fn note_pointer() {
     KEYBOARD.store(false, Ordering::Relaxed);

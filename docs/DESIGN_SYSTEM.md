@@ -294,3 +294,57 @@ reads them through `shell::Tokens`. CSS px of the prototype = DIP.
 | New tab page | The search field (560 × 46) and the favourites under it, centred a little above the middle; no header by default (`ClockStyle::None`; the retired `greeting` loads as None), the five clocks opt-in; no wallpaper by default; no footer text: a 30 px sliders icon button 14 px from the bottom-right corner (tooltip "Customize"). Sites without a favicon: their initial in muted ink, neutral (coloured monograms are an opt-in Details switch, default off) | `ntp.rs` (`ntp_quiet_foot`), `sidebar.rs` (`neutral_monogram`) |
 | Settings › Appearance | Rows (label and short description left, control right): Mode, Tone (menu), Accent, Tab layout, Active tab, Corners, Density; then Text, Details (with a folded "Window tint" row), Advanced and a folded "Classic themes" row holding the old theme gallery | `settings/nero_look.rs`, `appearance.rs` (`item_classic_themes`, `item_colour`) |
 | Light mode | `[nero] mode = "light"`. Neutral: frame `#F1F1F0`, page `#FFFFFF`, raised `#F7F7F6`, wash `#E3E3E1`, well `#EDEDEC`, ink `#171717`, muted `#555555`, faint `#616161` (darker than the prototype's `#6F6F6F` / `#A8A8A8` for 4.5:1 on the wash); Navy and Warm have their own; other tones draw the neutral. Overlays are black (7 / 12 %). The accent is darkened until it holds 4.5:1 on the page; on-accent text is white. Popovers and panels use the page white (`Tokens::pop`), shadows at a quarter. No System mode (no Windows app-theme reader in the shell). Web pages keep following Windows' own colour scheme | `nero::LIGHT*`, `light_layers`, `accent_on_light`, `theme_for`, `NeroMode` |
+
+## 16. Online photographs (D-045, 2026-12-16)
+- The first choice under Background in Customize is a card as wide as the panel (112 high) with the
+  photograph showing now, its title and one line that says what happens ("Another one in each new tab",
+  "Getting a photo…", "No connection: …"). Once chosen, below it: author (link) and Next photo, Change every
+  (New tab, Hour, Day, Never), topics as chips (none chosen: all), the switch for the window's colours, and
+  the whole collection folded, 24 at a time.
+- On the new tab page one more 30 px button, an arrow, left of Customize: the next photograph.
+- In the welcome and in Settings the card shows six photographs side by side (`nero_look::online_card`).
+- The window's tone and accent fade to the photograph's together with it. Choosing a tone or an accent by
+  hand keeps the window as it is and turns the switch off.
+
+## 15. Scenes (D-044, 2026-12-16)
+Supersedes in §14: default tone (Tide), new tab background (the scene's photograph), clock (Grotesk
+shown), theme and wallpaper durations.
+
+| Tone | `void` | `surface` | `raised` | `lift` | `well` | t1 / t2 / t3 |
+|---|---|---|---|---|---|---|
+| Tide (default) | #0C1728 | #142032 | #1A273A | #202F44 | #172335 | #F2F5F8 / #B2BBC8 / #969FAD |
+| Moss | #0C1B15 | #14231D | #1B2B25 | #20332C | #172721 | #F2F5F4 / #B3BDB9 / #96A19D |
+| Dusk | #20121A | #291B23 | #31222A | #392832 | #2C1E26 | #F6F3F5 / #C2B7BD / #A69BA1 |
+| Ember | #20140E | #291D17 | #31241D | #392B23 | #2C201A | #F6F4F3 / #C1B8B4 / #A69C97 |
+
+| Scene | Tone | Accent | Mode |
+|---|---|---|---|
+| Ridge, Cape | Tide | Unlisted, Amber | dark |
+| Lake, Aurora | Moss | Sage | dark |
+| Dusk, Summit | Dusk | Coral, Rose | dark |
+| Canyon | Ember | Coral | dark |
+| Night | Navy | Unlisted | dark |
+| Shade | Graphite | Pearl | dark |
+| Snow / Shore / Sand | Tide / Moss / Ember | Unlisted / Sage / Coral | light |
+
+- The photograph carries the colour; the interface around it stays flat and quiet. No blur, no
+  glass: what sits on a photo (field, tiles, the Customize button) has its own solid surface.
+- New tab page: the clock, the field and the favourites share one middle with the address field above
+  them, and the visible block is centred in the height. The clock is one solid colour, without AM / PM
+  (it pushed the digits off the middle). Names under the favourites are plain text with a soft shadow
+  on photographs; the Add tile has none. The field says "Search the web": the address field's sentence
+  is not repeated. The space tile shows only with two spaces or more.
+- Photographs are made at the page's own physical pixels and painted one to one; tiles likewise.
+- Photo tiles: corners 7, a 2 px accent ring 2 px outside when chosen, the name in white over a black
+  shade at the bottom. Tones are dots split between the tone's tint and its window colour.
+- Titles use the interface's family (Hanken Grotesk) everywhere; Inter is no longer used for them.
+- An off switch has a visible track (text colour at 12 %, edge 18 %).
+
+| Motion | ms | Curve | Notes |
+|---|---|---|---|
+| tone, accent or mode change | 320 | glide | every window colour; sliders answer at once |
+| background change | 520 | inout | crossfade; the old one stays until the new one is ready |
+| welcome: the photograph makes room | 520 | glide | reverses from where it is |
+| welcome: first photograph settles | 1100 | glide | 4 % larger to its size; only there |
+
+New tabs do not zoom: they open many times a day. With reduced motion all of these are immediate.

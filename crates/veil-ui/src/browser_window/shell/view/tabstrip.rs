@@ -150,8 +150,9 @@ pub(super) struct Targets {
 /// The strip's layout without drawing it: the same rules as [`BrowserWindow::shell_tab_strip`]
 /// (row padding, the space tile, the scrolling room between it and the window controls). An
 /// overflowing strip is taken as scrolled just enough to show the `active` slot.
-pub(super) fn targets(vw: f32, strip_h: f32, compact: usize, normal: usize, active: Option<usize>) -> Targets {
-    let room_x = ROW_PAD + m::BUTTON + SPACE_GAP;
+pub(super) fn targets(vw: f32, strip_h: f32, compact: usize, normal: usize, active: Option<usize>, space: bool) -> Targets {
+    let space_w = if space { m::BUTTON } else { 0.0 };
+    let room_x = ROW_PAD + if space { m::BUTTON + SPACE_GAP } else { 0.0 };
     let avail = (vw - room_x - 3.0 * m::CAPTION_W).max(0.0);
     let p = plan(avail, compact, normal);
     let slots = slots(compact, normal, p.tab_w);
@@ -172,7 +173,7 @@ pub(super) fn targets(vw: f32, strip_h: f32, compact: usize, normal: usize, acti
         })
         .collect();
     Targets {
-        space: [ROW_PAD, button_y, m::BUTTON, m::BUTTON],
+        space: [ROW_PAD, button_y, space_w, m::BUTTON],
         tabs,
         new_tab: [room_x + 2.0 * arrow + p.scroll_w, button_y, NEW_W, m::BUTTON],
         tab_w: p.tab_w,
@@ -454,7 +455,7 @@ impl BrowserWindow {
         let space = div()
             .relative()
             .flex_none()
-            .pr(px(SPACE_GAP))
+            .when(self.shell_space_shown(cx), |d| d.pr(px(SPACE_GAP)))
             .child(self.shell_space_button(true, m::BUTTON, 1.0, t, c, cx))
             .children(self.probe("strip-space"))
             .when(self.deal_live(), |d| d.opacity(0.0));
@@ -622,7 +623,7 @@ mod tests {
     fn targets_follow_the_strip_layout() {
         // 1440 wide, 40 px row, one Essential and five tabs: the measured strip of the live check
         // (tabs at 51 + k * 228 with their 2 px border, the plus after the last one).
-        let tg = targets(1440.0, 40.0, 1, 5, Some(1));
+        let tg = targets(1440.0, 40.0, 1, 5, Some(1), true);
         let room_x = ROW_PAD + m::BUTTON + SPACE_GAP;
         assert_eq!(tg.space, [ROW_PAD, (40.0 - m::BUTTON) / 2.0, m::BUTTON, m::BUTTON]);
         assert_eq!(tg.tabs.len(), 6);
@@ -634,8 +635,11 @@ mod tests {
         }
         let last = tg.tabs[5];
         assert!(near(tg.new_tab[0], last[0] - TAB_GAP / 2.0 + tg.tab_w + TAIL));
+        // One space only: no tile, the tabs start at the row's padding.
+        let one = targets(1440.0, 40.0, 1, 5, Some(1), false);
+        assert_eq!(one.tabs[0][0], ROW_PAD + LEAD + PIN_GAP / 2.0);
         // Too many tabs: the strip scrolls to show the active one, which stays on screen.
-        let tg = targets(900.0, 40.0, 0, 40, Some(30));
+        let tg = targets(900.0, 40.0, 0, 40, Some(30), true);
         let r = tg.tabs[30];
         assert!(r[0] >= room_x + ARROW_W && r[0] + r[2] <= 900.0 - 3.0 * m::CAPTION_W);
     }

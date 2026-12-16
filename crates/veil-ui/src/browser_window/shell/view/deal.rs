@@ -321,7 +321,7 @@ impl BrowserWindow {
         let normal = vis.len() - compact;
         let active = self.model.active_id();
         let active_ix = active.and_then(|a| vis.iter().position(|(id, _)| *id == a));
-        let tg = tabstrip::targets(vw, t.geo.strip, compact, normal, active_ix);
+        let tg = tabstrip::targets(vw, t.geo.strip, compact, normal, active_ix, self.shell_space_shown(cx));
         // The strip starts where the cards land: no width glide, the room already known.
         self.strip_n = vis.len();
         self.last_tab_w = tg.tab_w;
@@ -345,7 +345,9 @@ impl BrowserWindow {
         let b = tg.space;
         let a = side.get(&DealKey::Space).copied().unwrap_or(b);
         let ts = inout(seg(p, 0.0, 0.25));
-        layer = layer.child(self.deal_space(lerp_r(a, b, ts), ts, 1.0 - seg(p, 0.0, 0.12), t, cx));
+        if self.shell_space_shown(cx) {
+            layer = layer.child(self.deal_space(lerp_r(a, b, ts), ts, 1.0 - seg(p, 0.0, 0.12), t, cx));
+        }
         // The Essentials rise into the row.
         let mut ess_i = 0;
         for ((id, g), b) in vis.iter().zip(&tg.tabs) {

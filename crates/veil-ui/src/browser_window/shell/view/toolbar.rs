@@ -30,7 +30,7 @@ const RIGHT_MIN_W: f32 = 2.0 * m::BUTTON + 2.0 + 8.0 + 3.0 * m::CAPTION_W;
 
 impl BrowserWindow {
     /// Omnibox (left, width) in a toolbar `total` wide whose clusters are `left` and `right`
-    /// wide: centred in the room between them, as wide as it allows up to 680; under 240 of
+    /// wide: centred over the page as far as they allow, up to 680 wide; under 240 of
     /// room it keeps 240 and slides left to stay clear of the right cluster.
     pub(super) fn omnibox_span(total: f32, left: f32, right: f32) -> (f32, f32) {
         let l = left + GAP;
@@ -38,7 +38,7 @@ impl BrowserWindow {
         let room = (total - l - r).max(0.0);
         if room >= OMNIBOX_MIN_W {
             let w = room.min(OMNIBOX_MAX_W);
-            return (l + (room - w) / 2.0, w);
+            return (((total - w) / 2.0).clamp(l, l + room - w), w);
         }
         let ow = OMNIBOX_MIN_W.min(total.max(0.0));
         ((total - r - ow).clamp(0.0, l), ow)
@@ -367,14 +367,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn omnibox_is_centred_between_the_clusters_and_caps_its_width() {
-        // 1920 wide window, 256 sidebar: the full 680, centred in the room between the clusters.
+    fn omnibox_is_centred_over_the_page_and_caps_its_width() {
+        // 1920 wide window, 256 sidebar: the full 680, on the same middle as the page under it.
         let total = 1664.0;
         let (x, w) = BrowserWindow::omnibox_span(total, LEFT_W, RIGHT_MIN_W);
         assert_eq!(w, OMNIBOX_MAX_W);
-        let before = x - (LEFT_W + GAP);
-        let after = (total - RIGHT_MIN_W - GAP) - (x + w);
-        assert!(before > 0.0 && (before - after).abs() < 0.01);
+        assert!((x + w / 2.0 - total / 2.0).abs() < 0.01);
+        // With less room it gives way to the wider cluster, then shrinks.
+        let total = 1000.0;
+        let (x, w) = BrowserWindow::omnibox_span(total, LEFT_W, RIGHT_MIN_W);
+        assert!((x + w - (total - RIGHT_MIN_W - GAP)).abs() < 0.01 && x >= LEFT_W + GAP);
     }
 
     #[test]

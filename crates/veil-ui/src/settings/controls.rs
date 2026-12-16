@@ -335,10 +335,11 @@ fn toggle_ren(id: ElementId, on: bool, enabled: bool, p: &Pal, r: crate::browser
     let dur = motion_timed(Category::Button, 120);
     let tr = transition(&key, u32::from(on), dur);
     // On: the theme's accent track with an `accent_text` knob, so the state reads at a glance.
-    let (off_bg, on_bg) = (r.surface, r.accent);
+    // Off: a track the eye finds on the page (a wash of the text colour), not just an outline.
+    let (off_bg, on_bg) = (p.text.opacity(0.12), r.accent);
     let (off_knob, on_knob) = (r.muted, r.accent_text);
     let knob = div().w(px(12.)).h(px(12.)).rounded_full().bg(if on { on_knob } else { off_knob });
-    let (bg, border) = if on { (on_bg, r.accent) } else { (off_bg, r.divider) };
+    let (bg, border) = if on { (on_bg, r.accent) } else { (off_bg, p.text.opacity(0.18)) };
     let knob = knob.ml(px(if on { TRAVEL } else { 0. }));
     let knob = match tr {
         Some((generation, _)) => {

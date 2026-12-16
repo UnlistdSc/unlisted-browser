@@ -7,6 +7,7 @@
 
 mod import_step;
 mod mockups;
+mod stage;
 mod steps;
 mod tint;
 mod view;

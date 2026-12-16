@@ -10,8 +10,100 @@ pub struct ActiveTheme(pub Theme);
 
 impl Global for ActiveTheme {}
 
-/// Replace the active theme (validated) and refresh all windows.
+/// The theme change that is playing, if any (its number; a newer one ends it).
+#[derive(Default)]
+struct Fade {
+    generation: u64,
+    running: bool,
+}
+
+impl Global for Fade {}
+
+/// One theme is fading into another: colours are between the two.
+pub(crate) fn fading(cx: &App) -> bool {
+    cx.try_global::<Fade>().is_some_and(|f| f.running)
+}
+
+/// `to` with its colours `t` (0..1) of the way from `from`'s.
+fn between(from: &Theme, to: &Theme, t: f32) -> Theme {
+    let mix = |a: Color, b: Color| {
+        let ch = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
+        Color { r: ch(a.r, b.r), g: ch(a.g, b.g), b: ch(a.b, b.b), a: ch(a.a, b.a) }
+    };
+    let opt = |a: Option<Color>, b: Option<Color>| b.map(|b| a.map_or(b, |a| mix(a, b)));
+    let (a, b) = (&from.palette, &to.palette);
+    let mut out = to.clone();
+    out.palette = veil_design::Palette {
+        window_bg: mix(a.window_bg, b.window_bg),
+        sidebar: mix(a.sidebar, b.sidebar),
+        surface: mix(a.surface, b.surface),
+        elevated: mix(a.elevated, b.elevated),
+        border: mix(a.border, b.border),
+        text: mix(a.text, b.text),
+        text_secondary: mix(a.text_secondary, b.text_secondary),
+        text_muted: mix(a.text_muted, b.text_muted),
+        accent: mix(a.accent, b.accent),
+        // Text on the accent jumps with it: halfway it would not read on either.
+        accent_text: b.accent_text,
+        danger: mix(a.danger, b.danger),
+        focus_ring: mix(a.focus_ring, b.focus_ring),
+        selection: mix(a.selection, b.selection),
+        hover: opt(a.hover, b.hover),
+        pressed: opt(a.pressed, b.pressed),
+        selected: opt(a.selected, b.selected),
+        border_strong: opt(a.border_strong, b.border_strong),
+        success: opt(a.success, b.success),
+        toolbar: opt(a.toolbar, b.toolbar),
+        field: opt(a.field, b.field),
+    };
+    out
+}
+
+/// Replaces the active theme, its colours crossing from the present ones in
+/// `nero::motion::THEME` (at once with reduced motion). A newer change starts from wherever
+/// this one is.
+pub(crate) fn fade_to(cx: &mut App, theme: Theme) {
+    use veil_design::nero::motion as nm;
+    let speed = crate::motion::nero_speed(cx);
+    let from = cx.theme().clone();
+    let generation = cx.try_global::<Fade>().map_or(0, |f| f.generation) + 1;
+    if speed <= 0.0 || from.palette == theme.palette {
+        set_theme(cx, theme);
+        return;
+    }
+    cx.set_global(Fade { generation, running: true });
+    cx.spawn(async move |cx| {
+        let start = std::time::Instant::now();
+        loop {
+            let t = (start.elapsed().as_secs_f32() * 1000.0 * speed / nm::THEME as f32).min(1.0);
+            let live = cx.update(|cx| {
+                if cx.global::<Fade>().generation != generation {
+                    return false;
+                }
+                if t >= 1.0 {
+                    set_theme(cx, theme.clone());
+                } else {
+                    paint_theme(cx, between(&from, &theme, nm::GLIDE.apply(t)));
+                }
+                t < 1.0
+            });
+            if !live.unwrap_or(false) {
+                break;
+            }
+            cx.background_executor().timer(std::time::Duration::from_millis(16)).await;
+        }
+    })
+    .detach();
+}
+
+/// Replace the active theme (validated) and refresh all windows. Ends a fade.
 pub fn set_theme(cx: &mut App, theme: Theme) {
+    let generation = cx.try_global::<Fade>().map_or(0, |f| f.generation) + 1;
+    cx.set_global(Fade { generation, running: false });
+    paint_theme(cx, theme);
+}
+
+fn paint_theme(cx: &mut App, theme: Theme) {
     let theme = theme.validate();
     crate::material::resolve(cx, &theme);
     cx.set_global(ActiveTheme(theme));
@@ -49,6 +141,9 @@ pub fn hsla(c: Color) -> Hsla {
 pub(crate) fn nero_theme(s: &veil_core::settings::Settings) -> Theme {
     use veil_core::settings::BlackVariant;
     use veil_design::nero::{self, Black};
+    let mut shown = s.clone();
+    crate::online_photos::show_colors(&mut shown);
+    let s = &shown;
     let black = match s.nero.black {
         BlackVariant::Graphite => Black::Graphite,
         BlackVariant::Navy => Black::Navy,
@@ -56,6 +151,10 @@ pub(crate) fn nero_theme(s: &veil_core::settings::Settings) -> Theme {
         BlackVariant::Warm => Black::Warm,
         BlackVariant::Cool => Black::Cool,
         BlackVariant::Oled => Black::Oled,
+        BlackVariant::Tide => Black::Tide,
+        BlackVariant::Moss => Black::Moss,
+        BlackVariant::Dusk => Black::Dusk,
+        BlackVariant::Ember => Black::Ember,
     };
     let accent = Color::parse_hex(&crate::accent::effective_hex(s)).unwrap_or(nero::DEFAULT_ACCENT.color);
     nero::theme_for(black, accent, s.nero.mode == veil_core::settings::NeroMode::Light)
@@ -88,8 +187,8 @@ pub(crate) fn state_tokens(t: &Theme) -> StateTokens {
     }
 }
 
-/// Serif family for large titles (20 and 28 px): page headings, the welcome, the new tab page.
-pub(crate) const TITLE_FONT: &str = veil_design::renaissance::typography::TITLE_FONT;
+/// Family of large titles (page headings, the welcome, error pages): the interface's own.
+pub(crate) const TITLE_FONT: &str = veil_design::nero::typography::UI_FONT;
 /// Face of figures and receipts (with tabular numbers where counts line up): Inter, as
 /// everywhere (D-026).
 pub(crate) const MONO_FONT: &str = "Inter";

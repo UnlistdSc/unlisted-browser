@@ -34,6 +34,12 @@ fn blocker() -> Arc<ContentBlocker> {
 /// of its own (and the view before the first paint). It must be the web default, white, as in
 /// Chrome: the dark window colour made unstyled pages unreadable (black text on #101113).
 /// VEIL's own surfaces never show it: the new-tab and internal pages are native.
+///
+/// It also fills the page area between the commit of a cross-origin navigation in a new
+/// renderer and that page's first frame, when the old page had no user activation (typed
+/// address, bookmark, back/forward, script redirect): Chromium holds the old page only for
+/// same-origin navigations or after a click or key press in it (anti-spoofing; no switch turns
+/// this off since the feature flag was removed, as in Chrome). Measured 2026-12-14.
 const BACKGROUND: u32 = 0xFFFF_FFFF;
 
 /// Called by CEF's bootstrap executable.

@@ -725,10 +725,22 @@ impl BrowserWindow {
         }
     }
 
+    /// The space button has something to say: there is more than one space. With one it would only
+    /// repeat an initial next to the profile's; a second one is made from the command palette or
+    /// Settings > Spaces.
+    pub(super) fn shell_space_shown(&self, cx: &gpui::App) -> bool {
+        app::settings(cx).spaces.len() > 1
+    }
+
     /// The space button: space glyph, name and a chevron; opens the existing spaces menu. `rail`:
     /// the tile alone (rail, strip); else at most `max_w` wide ([`space_button_max`]), the name
     /// ending in an ellipsis when it does not fit.
     pub(super) fn shell_space_button(&mut self, rail: bool, max_w: f32, label_op: f32, t: &Tokens, c: &Colors, cx: &mut Context<Self>) -> AnyElement {
+        if !self.shell_space_shown(cx) {
+            // Nothing to see, but the space editor still opens from here.
+            let place = div().relative().flex_none().when(!rail, |d| d.child(self.deal_probe(DealKey::Space)));
+            return place.children(self.space_popover(HostKind::Toolbar, c, cx)).into_any_element();
+        }
         let spaces = app::settings(cx).spaces.clone();
         let active = self.model.active_space();
         let Some(sp) = spaces.iter().find(|s| s.id == active).or(spaces.first()) else {

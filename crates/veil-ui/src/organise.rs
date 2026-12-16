@@ -93,6 +93,7 @@ pub(crate) fn init(cx: &mut App) {
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(interval()).await;
+            let _ = cx.update(crate::online_photos::tick);
             if cx.update(tick).is_err() {
                 break;
             }

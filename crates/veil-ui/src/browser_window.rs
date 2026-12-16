@@ -8,6 +8,7 @@ mod internal;
 mod modal;
 mod organise;
 mod overlays;
+mod pending_views;
 mod popup;
 #[cfg(feature = "ui-test-hooks")]
 mod spike;
@@ -299,6 +300,11 @@ pub struct BrowserWindow {
     find_focused: bool,
     occluders: HashMap<Occluder, PhysicalRect>,
     sent_occlusion: Vec<(ViewId, Vec<PhysicalRect>)>,
+    /// Views created by this window that have not drawn yet: their page area is covered
+    /// (`pending_views`). Interior mutability: `send` takes `&self`.
+    views_pending: std::cell::RefCell<pending_views::PendingViews>,
+    /// Repaints when the cover of the active view ends.
+    view_pending_task: Option<(std::time::Instant, Task<()>)>,
     /// View whose input is disabled while a dismissable overlay is open (see `sync_input_block`).
     input_blocked: Vec<ViewId>,
     /// Bookmark state of the active page: `(url, bookmarked)`.
@@ -439,7 +445,9 @@ impl BrowserWindow {
                 m
             }
         };
+        let mut views_pending = pending_views::PendingViews::default();
         for c in cmds {
+            views_pending.command(&c, std::time::Instant::now());
             engine.send(c);
         }
 
@@ -583,6 +591,8 @@ impl BrowserWindow {
             find_focused: false,
             occluders: HashMap::new(),
             sent_occlusion: Vec::new(),
+            views_pending: std::cell::RefCell::new(views_pending),
+            view_pending_task: None,
             input_blocked: Vec::new(),
             bookmark: None,
             focus_handle: cx.focus_handle(),
@@ -738,8 +748,28 @@ impl BrowserWindow {
 
     fn send(&self, cmds: Vec<EngineCommand>) {
         for c in cmds {
+            self.views_pending.borrow_mut().command(&c, std::time::Instant::now());
             self.engine.send(c);
         }
+    }
+
+    /// True while the active page is a live view that has not drawn yet (`pending_views`): the
+    /// page area is covered. Schedules a repaint for when the cover ends.
+    fn active_view_cover(&mut self, cx: &mut Context<Self>) -> bool {
+        let now = std::time::Instant::now();
+        self.views_pending.get_mut().prune(now);
+        let Some(until) = self.active_view().and_then(|v| self.views_pending.get_mut().cover_until(v, now)) else {
+            self.view_pending_task = None;
+            return false;
+        };
+        if self.view_pending_task.as_ref().is_none_or(|(at, _)| *at != until) {
+            let task = cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(until.saturating_duration_since(std::time::Instant::now())).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            });
+            self.view_pending_task = Some((until, task));
+        }
+        true
     }
 
     // ---- state sync ------------------------------------------------------------------------
@@ -1026,7 +1056,7 @@ impl BrowserWindow {
                 if omni_active {
                     return;
                 }
-                if self.shell_escape(window, cx) {
+                if self.shell_escape(window, cx) || self.welcome_escape(window, cx) {
                     return;
                 }
                 let cmds = self.model.stop();
@@ -1233,8 +1263,10 @@ impl BrowserWindow {
             }
             // Default: the last tab becomes a new tab page instead of closing the window.
             let prev = self.active_view();
+            let before = self.model.active().map(|t| t.id);
             let cmds = self.model.close_keep_one(id);
-            if !cmds.is_empty() {
+            // Closing an internal page sends the engine nothing, but the tab is another one.
+            if !cmds.is_empty() || self.model.active().map(|t| t.id) != before {
                 self.send(cmds);
                 self.model_changed(window, cx);
                 self.focus_chrome_if_native(prev);
@@ -1514,6 +1546,9 @@ impl BrowserWindow {
     // ---- engine events ---------------------------------------------------------------------
 
     pub(crate) fn on_engine_event(&mut self, event: EngineEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.views_pending.get_mut().event(&event, std::time::Instant::now()) {
+            cx.notify();
+        }
         if self.translate_event(&event, window, cx) {
             return;
         }

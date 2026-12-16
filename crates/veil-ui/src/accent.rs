@@ -157,10 +157,22 @@ pub(crate) fn for_picture(path: &Path) -> Option<String> {
 /// while there is none). Reads the picture on the calling thread the first time (about 20 ms
 /// for the 96 x 54 sample of an already downscaled copy), then answers from the cache.
 pub(crate) fn effective_hex(s: &Settings) -> String {
+    let online = (s.new_tab.background == NtpBackground::Online).then(crate::online_photos::current).flatten();
+    if s.photo_colors()
+        && let Some(p) = online
+    {
+        return p.accent.hex().to_owned();
+    }
     if let Some(h) = s.nero_accent_hex() {
         return h;
     }
     debug_assert!(s.nero.accent_mode == AccentMode::FromWallpaper);
+    if let Some(p) = online {
+        return p.accent.hex().to_owned();
+    }
+    if s.new_tab.background == NtpBackground::PhotoDaily {
+        return crate::backgrounds::photo_of_day(s.nero.mode).accent.hex().to_owned();
+    }
     if s.new_tab.background == NtpBackground::Custom
         && !s.new_tab.custom_background.trim().is_empty()
         && let Some(h) = for_picture(Path::new(s.new_tab.custom_background.trim()))

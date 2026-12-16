@@ -218,6 +218,9 @@ impl BrowserWindow {
 
         // Home.
         self.ntp_refresh_sites(cx);
+        if st.online_photos() {
+            self.ntp_greet_photo(window, cx);
+        }
         let speed = crate::motion::nero_speed(cx);
         let now = Instant::now();
         let started = match (self.shell.ntp.entrance, self.model.active_id()) {
@@ -243,9 +246,9 @@ impl BrowserWindow {
         let mut contrast = |c: gpui::Hsla| {
             behind = c;
             if nc::is_light(c) {
-                (fg, fg_muted) = (gpui::rgb(0x1b1b1f).into(), gpui::rgb(0x45454d).into());
+                (fg, fg_muted) = (gpui::rgb(0x1b1b1f).into(), gpui::rgb(0x3c3c44).into());
             } else {
-                (fg, fg_muted) = (gpui::white(), gpui::white().opacity(0.72));
+                (fg, fg_muted) = (gpui::white(), gpui::white().opacity(0.8));
             }
         };
         let plain = nt.background_shown() && matches!(nt.background, NtpBackground::Color | NtpBackground::Gradient);
@@ -261,7 +264,7 @@ impl BrowserWindow {
                 page = page.child(div().absolute().inset_0().rounded(px(radius)).bg(nc::gradient(nt.gradient)));
             }
         }
-        let image = if nt.background_shown() && !plain { self.ntp_background(&nt, &t, dark, card_w, card_h, sf, window, cx) } else { None };
+        let image = if nt.background_shown() && !plain { self.ntp_background(&st, &t, dark, card_w, card_h, sf, window, cx) } else { None };
         if !nt.background_shown() {
             self.ntp_set_bg(None, window);
         }
@@ -271,15 +274,32 @@ impl BrowserWindow {
         {
             contrast(gpui::black());
         }
-        if let Some((img, picture)) = image {
-            page = page.child(
+        // A photograph decides by what it shows behind the text.
+        let photo = image.as_ref().and_then(|(_, ink)| *ink);
+        if let Some(dark_ink) = photo {
+            contrast(if dark_ink { gpui::white() } else { gpui::black() });
+        }
+        // The background fades in with the page, or from when it was ready; one that replaces
+        // another crosses into it.
+        let since = self.shell.ntp.wall_at.map_or(f32::INFINITY, |at| elapsed(at, speed));
+        let crossing = self.shell.ntp.wall_from.is_some() && since < nm::WALLPAPER as f32;
+        if !crossing && let Some((_, old)) = self.shell.ntp.wall_from.take() {
+            self.ntp_drop_image(old, window);
+        }
+        let wall = if crossing { nm::INOUT.apply(step(since, 0, nm::WALLPAPER)) } else { nm::GLIDE.apply(step(ms.min(since), 0, k::WALL_IN)) };
+        moving |= crossing || wall < 0.999;
+        let layer = |img: Arc<RenderImage>, alpha: f32| {
+            div().absolute().inset_0().opacity(alpha).child(
                 canvas(
                     |_, _, _| {},
                     move |bounds, _, window, _| {
                         // Painted 2 px past the card and clipped to it: the image's outermost
                         // texels (where atlas sampling can bleed) stay outside. The corners stay
                         // concentric with the card's.
-                        let e = px(2.0);
+                        // Whole physical pixels, so a photograph made for this size is painted
+                        // one to one.
+                        let sf = window.scale_factor().max(0.5);
+                        let e = px((2.0 * sf).ceil() / sf);
                         let big = gpui::Bounds::new(
                             gpui::point(bounds.origin.x - e, bounds.origin.y - e),
                             gpui::size(bounds.size.width + e * 2.0, bounds.size.height + e * 2.0),
@@ -292,16 +312,14 @@ impl BrowserWindow {
                 )
                 .absolute()
                 .inset_0(),
-            );
-            if picture {
-                // The user's picture can be anything: a light wash keeps the text legible.
-                page = page.child(div().absolute().inset_0().bg(if dark { gpui::black().opacity(0.25) } else { t.surface.opacity(0.25) }));
-            }
+            )
+        };
+        if crossing && let Some((_, old)) = &self.shell.ntp.wall_from {
+            // Under an image the old one stays whole; with nothing to come it fades out.
+            page = page.child(layer(old.clone(), if image.is_some() { 1.0 } else { 1.0 - wall }));
         }
-        // Entrance: the wallpaper fades in from the page colour.
-        let wall = nm::GLIDE.apply(step(ms, 0, k::WALL_IN));
-        if wall < 0.999 {
-            page = page.child(div().absolute().inset_0().rounded(px(radius)).bg(t.surface.opacity(1.0 - wall)));
+        if let Some((img, _)) = image {
+            page = page.child(layer(img, wall));
         }
 
         // The clock: a style change plays the old style out, then wipes the new one in.
@@ -335,14 +353,16 @@ impl BrowserWindow {
         };
         let (h, mi, _) = crate::platform::local_time();
         let (wd, day, month) = crate::platform::local_date();
-        let (time, suffix) = clock_text(h, mi, uses_24h(nt.clock_format));
+        let (time, _) = clock_text(h, mi, uses_24h(nt.clock_format));
         let (hours, minutes) = time.split_once(':').map_or((time.clone(), String::new()), |(a, b)| (a.to_owned(), b.to_owned()));
         let date = date_line(wd, day, month);
-        let ink = ntp_clock::Ink { fg, page: behind, light: nc::is_light(behind) };
+        let ink = ntp_clock::Ink { fg, page: behind };
         let show_clock = nt.home_clock;
 
         // The centred column. While the Customize panel is open it moves aside.
-        let shift = self.ntp_panel_shift(speed, &mut moving);
+        // Aside as far as a narrow page allows: the panel may cover it, the edge never cuts it.
+        let room = ((card_w - k::SEARCH_W) / 2.0 - 24.0).clamp(0.0, k::PANEL_SHIFT);
+        let shift = self.ntp_panel_shift(speed, &mut moving) * room / k::PANEL_SHIFT;
         let mut column = div()
             .absolute()
             .top_0()
@@ -362,14 +382,15 @@ impl BrowserWindow {
             v
         };
         if show_clock && !matches!(shown, ClockStyle::Minimal | ClockStyle::None) {
-            let clock = ntp_clock::big(shown, &hours, &minutes, suffix, ink, wipe, sweep, &t);
+            let clock = ntp_clock::big(shown, &hours, &minutes, ink, wipe, sweep, &t);
             let clock = match leave {
                 Some((o, dy)) => clock.relative().top(px(dy)).opacity(o),
                 None => clock,
             };
             column = column.child(div().mt(px(gap(0.0))).child(clock.children(self.probe("ntp-clock"))));
+            let drop = if shown == ClockStyle::Serif { k::SERIF_DROP } else { 0.0 };
             column = column.child(risen(
-                div().mt(px(k::DATE_GAP)).font_family(veil_design::nero::typography::UI_FONT).text_size(px(k::DATE)).text_color(fg_muted).child(date.clone()),
+                div().mt(px(k::DATE_GAP + drop)).font_family(veil_design::nero::typography::UI_FONT).text_size(px(k::DATE)).text_color(fg_muted).child(date.clone()),
                 rise(ms, k::DATE_DELAY),
             ));
         }
@@ -379,7 +400,7 @@ impl BrowserWindow {
         }
         if nt.show_top_sites {
             let g = gap(k::FAVS_GAP);
-            column = column.child(div().mt(px(g)).child(self.ntp_favs(&t, fg, fg_muted, ms, cx)));
+            column = column.child(div().mt(px(g)).child(self.ntp_favs(&t, super::ntp_favorites::Names { fg, muted: fg_muted, photo: photo.is_some() }, ms, cx)));
         }
         page = page.child(column);
         if show_clock && shown == ClockStyle::Minimal {
@@ -392,7 +413,7 @@ impl BrowserWindow {
             };
             page = page.child(div().absolute().left(px(28.0)).top(px(22.0 + dy)).opacity(o).child(ntp_clock::mini(&time, &date, ink, fg_muted)));
         }
-        page = page.child(self.ntp_foot(&t, fg_muted, fg, &nt, ms, &mut moving, cx));
+        page = page.child(self.ntp_foot(&t, fg_muted, fg, &nt, photo.is_some(), ms, &mut moving, cx));
         if let Some(editor) = self.ntp_fav_editor(&t, window, cx) {
             page = page.child(editor);
         }
@@ -405,12 +426,12 @@ impl BrowserWindow {
         page
     }
 
-    /// The background image to paint and whether it is the user's picture; `None` while it is
-    /// being made (another size of the same background stays meanwhile) or when the page has none.
+    /// The background image to paint and, for a photograph, whether text on it is dark; `None`
+    /// when the page has none or the first one is being made (the one before stays meanwhile).
     #[allow(clippy::too_many_arguments)]
     fn ntp_background(
         &mut self,
-        nt: &veil_core::settings::NewTabSettings,
+        st: &veil_core::settings::Settings,
         t: &Tokens,
         dark: bool,
         card_w: f32,
@@ -418,48 +439,122 @@ impl BrowserWindow {
         sf: f32,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> Option<(Arc<RenderImage>, bool)> {
+    ) -> Option<(Arc<RenderImage>, Option<bool>)> {
         use crate::backgrounds::{self as bg, Source, Spec};
-        let Some(source) = bg::source(nt.background, &nt.custom_background) else {
+        let Some(source) = bg::source_of(st) else {
             self.ntp_set_bg(None, window);
             return None;
         };
-        let width = if card_w * sf > 1500.0 { 1920 } else { 1280 };
-        let mut spec = Spec::new(source, t.surface, t.accent, dark, card_w / card_h.max(1.0), width);
-        if matches!(spec.source, Source::Picture(_)) && bg::failed(&spec) {
-            // The picture could not be read: today's style instead.
-            spec.source = Source::Generated(bg::daily());
+        // While one theme fades into another the drawn backgrounds wait for its final colours. A
+        // photograph does not depend on them: it crosses in along with the window.
+        if crate::theme::fading(cx)
+            && !source.photographic()
+            && let Some((s, img)) = &self.ntp_bg
+        {
+            return Some((img.clone(), bg::dark_ink(s)));
         }
-        let picture = matches!(spec.source, Source::Picture(_));
+        let width = if card_w * sf > 1500.0 { 1920 } else { 1280 };
+        // A photograph at the page's own pixels, with what is painted past its edges.
+        let past = 2.0 * (2.0 * sf).ceil();
+        let online = st.online_photos();
+        let mut spec = if source.photographic() {
+            let (w, h) = ((card_w * sf + past).round() as u32, (card_h * sf + past).round() as u32);
+            if online {
+                crate::online_photos::note_page(w, h);
+            }
+            Spec::photo(source, w, h)
+        } else {
+            Spec::new(source, t.surface, t.accent, dark, card_w / card_h.max(1.0), width)
+        };
+        if matches!(spec.source, Source::Picture(_)) && bg::failed(&spec) {
+            // The picture could not be read: today's style instead (a bundled photograph in the
+            // place of an online one).
+            spec = if online {
+                Spec { source: Source::Photo(bg::photo_of_day(st.nero.mode).id), ..spec }
+            } else {
+                Spec::new(Source::Generated(bg::daily()), t.surface, t.accent, dark, card_w / card_h.max(1.0), width)
+            };
+        }
         // The image this window shows already: the cache keeps only the last two page images
         // (another window's sizes may have pushed this one out).
         if let Some((s, img)) = &self.ntp_bg
             && *s == spec
         {
-            return Some((img.clone(), picture));
+            let shown = (img.clone(), bg::dark_ink(s));
+            if online && st.new_tab.photo_every == veil_core::photos::PhotoEvery::Tab {
+                self.ntp_prepare_next(&spec, cx);
+            }
+            return Some(shown);
         }
         if let Some(img) = bg::cached(&spec) {
+            let ink = bg::dark_ink(&spec);
             self.ntp_set_bg(Some((spec, img.clone())), window);
-            return Some((img, picture));
+            return Some((img, ink));
         }
-        if bg::begin(&spec) {
+        // While the window is being resized one size is made at a time: the next is for the size
+        // the page has when this one is done.
+        let resizing = self.shell.ntp.making && self.ntp_bg.as_ref().is_some_and(|(s, _)| s.same_look(&spec));
+        if !resizing && bg::begin(&spec) {
+            self.shell.ntp.making = true;
             let job = spec.clone();
             let task = cx.background_executor().spawn(async move { bg::make(&job) });
             cx.spawn(async move |this, cx| {
                 let _ = task.await;
-                let _ = this.update(cx, |_, cx| cx.notify());
+                let _ = this.update(cx, |this, cx| {
+                    this.shell.ntp.making = false;
+                    cx.notify();
+                });
             })
             .detach();
         }
-        // Another size of the same background (the window was resized): stretched until ready.
-        // Another background or theme: the plain page colour until ready.
-        if let Some((s, img)) = &self.ntp_bg
-            && s.same_look(&spec)
-        {
-            return Some((img.clone(), picture));
+        // Until it is ready the one before stays: another size of it, stretched, or another
+        // background, which then crosses into the new one.
+        self.ntp_bg.as_ref().map(|(s, img)| (img.clone(), bg::dark_ink(s)))
+    }
+
+    /// Online photographs: the first time a tab shows this page it may bring the next one
+    /// (`online_photos::opened`), which then comes in with the page instead of crossing over the
+    /// one before.
+    fn ntp_greet_photo(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.model.active_id() else { return };
+        if self.shell.ntp.entrance.is_some_and(|(id, _)| id == tab) {
+            return;
         }
-        self.ntp_set_bg(None, window);
-        None
+        let new_tab = self.shell.ntp.greeted.is_none_or(|last| tab > last);
+        if new_tab {
+            self.shell.ntp.greeted = Some(tab);
+        }
+        let before = crate::online_photos::current_file();
+        crate::online_photos::opened(cx, new_tab);
+        if crate::online_photos::current_file() != before {
+            for old in [self.ntp_bg.take(), self.shell.ntp.wall_from.take()].into_iter().flatten() {
+                self.ntp_drop_image(old.1, window);
+            }
+        }
+    }
+
+    /// Makes the page image of the photograph after this one while the page is still, so the
+    /// next new tab opens on it at once.
+    fn ntp_prepare_next(&mut self, shown: &crate::backgrounds::Spec, cx: &mut Context<Self>) {
+        use crate::backgrounds::{self as bg, Source, Spec};
+        if self.shell.ntp.preparing {
+            return;
+        }
+        self.shell.ntp.preparing = true;
+        let shown = shown.clone();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(900)).await;
+            let job = cx.update(|cx| {
+                let file = crate::online_photos::upcoming_file(cx)?;
+                let spec = Spec { source: Source::Picture(file), ..shown };
+                bg::begin(&spec).then_some(spec)
+            });
+            if let Ok(Some(spec)) = job {
+                cx.background_executor().spawn(async move { bg::make(&spec) }).await;
+            }
+            let _ = this.update(cx, |this, _| this.shell.ntp.preparing = false);
+        })
+        .detach();
     }
 
     /// Keeps `next` as the background this window shows. The image it replaces leaves this
@@ -467,13 +562,32 @@ impl BrowserWindow {
     /// there until told otherwise); a later paint uploads it again if needed.
     fn ntp_set_bg(&mut self, next: Option<super::super::NtpBg>, window: &Window) {
         let old = std::mem::replace(&mut self.ntp_bg, next);
-        if let Some((_, old)) = old
-            && !self.ntp_bg.as_ref().is_some_and(|(_, img)| Arc::ptr_eq(img, &old))
-        {
-            window.on_next_frame(move |window, _| {
-                let _ = window.drop_image(old);
-            });
+        let same = match (&old, &self.ntp_bg) {
+            (None, None) => return,
+            (Some((a, _)), Some((b, _))) => a.same_look(b),
+            _ => false,
+        };
+        if !same {
+            // Another background: it fades in, crossing with the old one.
+            self.shell.ntp.wall_at = Some(Instant::now());
+            if let Some((_, older)) = std::mem::replace(&mut self.shell.ntp.wall_from, old) {
+                self.ntp_drop_image(older, window);
+            }
+        } else if let Some((_, old)) = old {
+            self.ntp_drop_image(old, window);
         }
+    }
+
+    /// Frees an image's place in the window's texture atlas after this frame, unless it is (or
+    /// is again) one of the two on the page.
+    fn ntp_drop_image(&self, old: Arc<RenderImage>, window: &Window) {
+        let shown = |b: &Option<super::super::NtpBg>| b.as_ref().is_some_and(|(_, img)| Arc::ptr_eq(img, &old));
+        if shown(&self.ntp_bg) || shown(&self.shell.ntp.wall_from) {
+            return;
+        }
+        window.on_next_frame(move |window, _| {
+            let _ = window.drop_image(old);
+        });
     }
 
     /// Reads the most visited sites and the favourites (the bookmarks at the top of the
@@ -513,8 +627,8 @@ impl BrowserWindow {
         let focused = self.ntp_input.read(cx).is_focused(window);
         let anchor = self.ntp_anchor.clone();
         let engine = self.ntp_other_engine(cx).unwrap_or_else(|| app::settings(cx).search_engine()).name;
-        // Quiet: the same words as the address field above it.
-        let hint = if t.nero { format!("Search with {engine} or enter address") } else { format!("Search {engine} or type an address") };
+        // Quiet: short, so the address field's sentence is not on the screen twice.
+        let hint = if t.nero { "Search the web".to_owned() } else { format!("Search {engine} or type an address") };
         self.ntp_input.update(cx, |i, cx| {
             i.set_placeholder_if_changed(&hint, cx);
             i.set_font_size(Some(k::SEARCH), cx);
@@ -738,10 +852,10 @@ impl BrowserWindow {
     /// Customize link. It rises with the rest of the entrance; its dot pings a few times, then
     /// rests (no idle repaint).
     #[allow(clippy::too_many_arguments)]
-    fn ntp_foot(&mut self, t: &Tokens, _muted: gpui::Hsla, _fg: gpui::Hsla, nt: &veil_core::settings::NewTabSettings, ms: f32, moving: &mut bool, cx: &mut Context<Self>) -> AnyElement {
+    fn ntp_foot(&mut self, t: &Tokens, _muted: gpui::Hsla, _fg: gpui::Hsla, nt: &veil_core::settings::NewTabSettings, photo: bool, ms: f32, moving: &mut bool, cx: &mut Context<Self>) -> AnyElement {
         let (o, dy) = rise(ms, k::FOOT_DELAY);
         if t.nero {
-            return self.ntp_quiet_foot(t, (o, dy), cx);
+            return self.ntp_quiet_foot(t, photo, (o, dy), cx);
         }
         let mono = veil_design::nero::typography::MONO_FONT;
         let frame = t.canvas;
@@ -816,38 +930,43 @@ impl BrowserWindow {
     }
 
     /// Quiet's Customize button: a small sliders icon in the page's bottom-right corner, muted,
-    /// ink under the pointer, with the tooltip "Customize". Nothing else at the bottom of the page.
-    fn ntp_quiet_foot(&mut self, t: &Tokens, (o, _dy): (f32, f32), cx: &mut Context<Self>) -> AnyElement {
+    /// ink under the pointer, with the tooltip "Customize". On a photograph it sits on its own
+    /// raised tile, so it reads on any picture. With online photographs a second one beside it
+    /// brings the next. Nothing else at the bottom of the page.
+    fn ntp_quiet_foot(&mut self, t: &Tokens, photo: bool, (o, _dy): (f32, f32), cx: &mut Context<Self>) -> AnyElement {
         let panel_open = self.ntp_dialog.is_some() || self.shell.ntp.panel.is_some();
-        let key = ("ntp-customize", 0);
+        let mut row = div().absolute().right(px(k::CUSTOMIZE_INSET)).bottom(px(k::CUSTOMIZE_INSET)).opacity(o).flex().gap(px(6.0));
+        if panel_open {
+            return row.into_any_element();
+        }
+        if app::settings(cx).online_photos() {
+            let tip: SharedString = match crate::online_photos::current() {
+                Some(p) => format!("Next photo (this one is by {})", p.author).into(),
+                None => "Next photo".into(),
+            };
+            let button = self.ntp_foot_button(("ntp-photo-next", 0), "forward", tip, t, photo, cx);
+            row = row.child(focusable(button, t, act(cx, |_, _, cx| cx.defer(crate::online_photos::next_photo))));
+        }
+        let button = self.ntp_foot_button(("ntp-customize", 0), "sliders", "Customize".into(), t, photo, cx);
+        row.child(focusable(button, t, act(cx, |this, window, cx| this.ntp_dialog_open(window, cx)))).into_any_element()
+    }
+
+    fn ntp_foot_button(&mut self, key: (&'static str, u64), icon: &'static str, tip: SharedString, t: &Tokens, photo: bool, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let hv = self.shell_anim.hover(key);
-        let size = k::CUSTOMIZE_BUTTON;
         let button = div()
             .id(element_id(key))
             .relative()
-            .size(px(size))
+            .size(px(k::CUSTOMIZE_BUTTON))
             .flex()
             .items_center()
             .justify_center()
             .rounded(px(t.r_ctl))
-            .bg(t.over.opacity(0.06 * hv))
+            .map(|d| if photo { d.bg(Tokens::mix(t.raised, t.lift, hv)).border_1().border_color(t.line) } else { d.bg(t.over.opacity(0.06 * hv)) })
             .cursor_pointer()
-            .tooltip(crate::tooltip::tooltip("Customize"))
-            .child(crate::assets::icon("sliders", 16.0, Tokens::mix(t.hint, t.text, hv)))
-            .children(self.probe("ntp-customize"));
-        let button = self.shell_hover(button, key, cx);
-        let button = if panel_open {
-            button.opacity(0.0).into_any_element()
-        } else {
-            focusable(button, t, act(cx, |this, window, cx| this.ntp_dialog_open(window, cx))).into_any_element()
-        };
-        div()
-            .absolute()
-            .right(px(k::CUSTOMIZE_INSET))
-            .bottom(px(k::CUSTOMIZE_INSET))
-            .opacity(o)
-            .child(button)
-            .into_any_element()
+            .tooltip(crate::tooltip::tooltip(tip))
+            .child(crate::assets::icon(icon, 16.0, Tokens::mix(if photo { t.muted } else { t.hint }, t.text, hv)))
+            .children(self.probe(key.0));
+        self.shell_hover(button, key, cx)
     }
 
     /// The dock's Customize link: muted, ink under the pointer (the site's `.dock-link`); opens

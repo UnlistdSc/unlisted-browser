@@ -241,6 +241,14 @@ impl BrowserWindow {
         }
     }
 
+    /// Escape on the welcome page is the page's. Returns whether there is one.
+    pub(super) fn welcome_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(InternalPage::Welcome(v, _)) = self.active_page() else { return false };
+        let v = v.clone();
+        v.update(cx, |v, cx| v.escape(window, cx));
+        true
+    }
+
     /// Ctrl+R on a library page refreshes its data without touching search or scroll.
     pub(super) fn reload_internal(&mut self, cx: &mut Context<Self>) {
         if let Some(InternalPage::Library(v, _)) = self.active_page() {

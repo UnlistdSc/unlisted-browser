@@ -131,7 +131,8 @@ pub fn run(engine: Arc<dyn EngineHandle>, events: EventReceiver, services: Servi
         // After AppState: a custom theme is read from the profile folder it names.
         let startup_settings = cx.global::<AppState>().settings.clone();
         crate::protected_content::init(cx, startup_settings.privacy.protected_content);
-        apply_theme_full(cx, &startup_settings);
+        crate::online_photos::init(cx);
+        apply_theme_full(cx, &startup_settings, false);
         tracing::info!(target: "veil_startup", "theme applied");
         crate::browser_window::prewarm_light(cx);
         crate::motion::watch_system(cx);
@@ -216,6 +217,7 @@ pub(crate) fn update_settings(cx: &mut App, f: impl FnOnce(&mut Settings)) -> Se
     if let Some(hook) = hook {
         hook(&settings);
     }
+    crate::online_photos::settings_changed(cx, &before);
     // Turning updates.auto_check on starts the first automatic check (D-021).
     crate::updates::settings_changed(cx);
     // Signed in to an account (D-042): the synced settings changed.
@@ -233,15 +235,34 @@ fn apply_theme(cx: &mut App, settings: &Settings, before: &Settings) {
         && settings.nero == before.nero
         && settings.appearance == before.appearance
         && settings.motion == before.motion
-        && settings.new_tab.background == before.new_tab.background;
+        && settings.new_tab.background == before.new_tab.background
+        && settings.new_tab.photo == before.new_tab.photo
+        && settings.new_tab.photo_colors == before.new_tab.photo_colors;
     if same_look && !veil_design::presets().iter().all(|t| !t.name.eq_ignore_ascii_case(&settings.theme)) {
         cx.refresh_windows();
         return;
     }
-    apply_theme_full(cx, settings);
+    // Another tone, accent or mode crosses into place; sliders and sizes answer at once.
+    let fade = settings.theme == before.theme
+        && settings.appearance == before.appearance
+        && (settings.nero.black != before.nero.black
+            || settings.nero.mode != before.nero.mode
+            || settings.nero.accent_mode != before.nero.accent_mode
+            || settings.nero.accent != before.nero.accent
+            || settings.new_tab != before.new_tab);
+    apply_theme_full(cx, settings, fade);
 }
 
-fn apply_theme_full(cx: &mut App, settings: &Settings) {
+/// Another online photograph shows (D-045): the window takes its colours when it follows them.
+pub(crate) fn photo_changed(cx: &mut App) {
+    let s = settings(cx).clone();
+    if s.photo_colors() {
+        apply_theme_full(cx, &s, true);
+    }
+    cx.refresh_windows();
+}
+
+fn apply_theme_full(cx: &mut App, settings: &Settings, fade: bool) {
     let mut theme = veil_design::presets()
         .into_iter()
         .find(|t| t.name.eq_ignore_ascii_case(&settings.theme))
@@ -255,8 +276,12 @@ fn apply_theme_full(cx: &mut App, settings: &Settings) {
     if settings.appearance.reduce_motion {
         theme.motion.enabled = false;
     }
-    set_theme(cx, theme);
     crate::motion::refresh(cx, &settings.motion, settings.appearance.reduce_motion);
+    if fade {
+        crate::theme::fade_to(cx, theme);
+    } else {
+        set_theme(cx, theme);
+    }
 }
 
 /// Maximum size of a theme file read from disk (themes are data only).

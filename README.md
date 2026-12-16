@@ -3,7 +3,7 @@
 Unlisted is a web browser for Windows 11 x64 with privacy settings on by default. Pages are
 rendered by Chromium, embedded through CEF (Chromium Embedded Framework). Everything around the
 page (tabs, address bar, menus, settings, the new tab page) is native code written in Rust with
-GPUI, the UI framework from the Zed editor. This repository holds the source of version 0.7.0.
+GPUI, the UI framework from the Zed editor. This repository holds the source of version 0.8.0.
 
 The browser was called VEIL until 0.4.6. Crate names (`veil-*`), environment variables
 (`VEIL_*`) and a few file formats still use the old name. Internal pages moved from `veil://` to
@@ -102,9 +102,16 @@ receives the page address.
 
 ### Look
 
-Dark and light modes, several tones and accents, corner radius, density, five clock styles, new
-tab backgrounds drawn on the computer or a picture of your own, a theme editor and animation
-settings (including none). Nothing is downloaded for the new tab page.
+Twelve bundled photographs, each with a window tone, an accent and a mode that go with it. Everything
+can also be set on its own: dark and light modes, ten tones, accents, corner radius, density, five
+clock styles, backgrounds drawn on the computer, a picture of your own, a theme editor and animation
+settings (including none).
+
+"New photos" shows another photograph in each new tab, every hour or every day, from a list of 633
+CC0 photographs on Wikimedia Commons (`assets/photos/catalog.tsv`) in nine topics. It is off until you
+choose it, because these are downloaded: Wikimedia then sees your IP address and which photographs are
+fetched. Private windows never download any. With any other background nothing is downloaded for the
+new tab page.
 
 ### Account sync (optional)
 
@@ -165,11 +172,12 @@ From `docs/SECURITY.md`, sections 4 and 9. Nothing else is sent.
 | Search suggestions | While typing, if on (default) | the selected engine's suggest endpoint only |
 | Translation packs | Only after you ask for a translation whose pack is missing | `storage.googleapis.com` (Mozilla's Firefox Translations models) |
 | Google Translate | Only if chosen instead of on-device translation | `translate.google.com`, with the page address |
+| New tab photographs | Only once "New photos" is chosen as the background, when a new tab opens or you ask for another one | `upload.wikimedia.org` |
 | Account sync | Only while signed in | `https://unlistd.xyz/mail/api/v1` |
 | Chromium components | Only with protected content (DRM) turned on | Google's component update servers |
 
-Update, suggestion and translation requests go through WinHTTP with a fixed User-Agent
-(`Unlisted-Updater`, `Unlisted`, `Unlisted-Translate`), no cookies and no identifiers. Account
+Update, suggestion, translation and photograph requests go through WinHTTP with a fixed User-Agent
+(`Unlisted-Updater`, `Unlisted`, `Unlisted-Translate`, `NewTabPhotos`), no cookies and no identifiers. Account
 requests (`Unlisted-Browser`) carry only the session cookie, set by hand, and never follow
 redirects. The installer and uninstaller make no connections at all.
 
@@ -179,7 +187,7 @@ redirects. The installer and uninstaller make no connections at all.
 
 - Windows 11 x64.
 - Rust stable with the MSVC target (`x86_64-pc-windows-msvc`). The workspace uses edition 2024.
-  0.7.0 was built with Rust 1.100.1. There is no `rust-toolchain` file.
+  0.8.0 was built with Rust 1.100.1. There is no `rust-toolchain` file.
 - Visual Studio 2022 Build Tools with the "Desktop development with C++" workload, including
   "C++ CMake tools for Windows" (`scripts/dev.ps1` uses the CMake and Ninja that come with it).
 - A Windows SDK (installed with the workload; `rc.exe` is used to brand the executable).
@@ -306,5 +314,6 @@ Third-party components keep their own licences:
 | EasyList, EasyPrivacy | GPL-3.0 or CC BY-SA 3.0 | `assets/filters/LICENSE.md` |
 | uBlock filters, uBlock filters Privacy, AdGuard DNS filter | GPL-3.0 | `assets/filters/LICENSE.md` |
 | Inter, Geist, Geist Mono, Hanken Grotesk, IBM Plex Mono | SIL Open Font License 1.1 | `OFL.txt` in each `assets/fonts/` folder |
+| New tab photographs | CC0 1.0 | `assets/scenes/LICENSE.md`, `assets/photos/README.md` |
 | Phosphor icons | MIT | `assets/icons/phosphor/LICENSE` |
 | Rust crates | their own licences | see `Cargo.lock` |

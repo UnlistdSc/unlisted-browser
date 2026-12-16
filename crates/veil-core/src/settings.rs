@@ -810,6 +810,13 @@ pub struct NewTabSettings {
     pub background: NtpBackground,
     /// `Custom`: a picture file chosen by the user (read from where it is; never uploaded).
     pub custom_background: String,
+    /// `Photo`: the bundled photograph shown, one of `scenes::SCENES`.
+    pub photo: String,
+    /// `Online`: the topics shown (none: all), when the photograph changes, and whether the
+    /// window's tone and accent follow it.
+    pub photo_topics: Vec<crate::photos::Topic>,
+    pub photo_every: crate::photos::PhotoEvery,
+    pub photo_colors: bool,
     /// Home style, Customize dialog (D-035): show the background at all (the choice is kept).
     pub show_background: bool,
     /// `Color`: the plain colour, `#rrggbb`.
@@ -848,9 +855,13 @@ impl Default for NewTabSettings {
         Self {
             show_clock: false,
             style: NewTabStyle::Home,
-            // Quiet: the plain page colour. Profiles that saved a choice (Ambient in 0.7) keep it.
-            background: NtpBackground::None,
+            // The default scene's photograph. Profiles that saved a choice keep it.
+            background: NtpBackground::Photo,
             custom_background: String::new(),
+            photo: crate::scenes::DEFAULT.id.into(),
+            photo_topics: Vec::new(),
+            photo_every: crate::photos::PhotoEvery::default(),
+            photo_colors: true,
             show_background: true,
             color: "#24304a".into(),
             gradient: 0,
@@ -864,7 +875,6 @@ impl Default for NewTabSettings {
             home_clock: true,
             clock_format: ClockFormat::Auto,
             show_stats: true,
-
         }
     }
 }
@@ -876,6 +886,16 @@ impl NewTabSettings {
             self.color = d.color;
         }
         self.color.make_ascii_lowercase();
+        if crate::scenes::by_id(&self.photo).is_none() {
+            self.photo = d.photo;
+        }
+        let mut topics = Vec::new();
+        for t in std::mem::take(&mut self.photo_topics) {
+            if !topics.contains(&t) {
+                topics.push(t);
+            }
+        }
+        self.photo_topics = topics;
         if self.gradient >= NTP_GRADIENTS {
             self.gradient = 0;
         }
@@ -1044,6 +1064,14 @@ pub enum NtpBackground {
     Nero,
     Dune,
     Silk,
+    /// One of the bundled photographs (`photo`, see `scenes`).
+    Photo,
+    /// A bundled photograph that changes every day.
+    #[serde(rename = "photo-daily")]
+    PhotoDaily,
+    /// Photographs from Wikimedia Commons that change by themselves (`photos`, D-045). The only
+    /// background that goes to the network, and only once chosen.
+    Online,
     /// The user's own picture (`custom_background`: a file, ideally inside the profile folder).
     Custom,
     /// The plain page colour.
@@ -1135,13 +1163,13 @@ impl NeroSettings {
 impl Default for NeroSettings {
     fn default() -> Self {
         Self {
-            black: BlackVariant::Graphite,
+            black: BlackVariant::Tide,
             accent_mode: AccentMode::Preset,
             accent: AccentPreset::Unlisted,
             accent_custom: AccentPreset::Unlisted.hex().into(),
             radius: Self::RADIUS_DEFAULT,
             density: Density::Regular,
-            clock: ClockStyle::None,
+            clock: ClockStyle::Grotesk,
             glow: false,
             marker: TabMarker::None,
             mode: NeroMode::Dark,
@@ -1194,19 +1222,24 @@ impl TabMarker {
     }
 }
 
-/// The blacks ("tones"): Graphite (Quiet's neutral greys, default for new
-/// profiles), Navy (the unlistd.xyz site's, default in 0.7) and the four of the v2 prototype
+/// The window tones: the main palette (Tide, the default for new profiles, Moss, Dusk, Ember),
+/// Graphite (Quiet's neutral greys, default in 0.7.x), Navy (the unlistd.xyz site's, default in 0.7) and the four of the v2 prototype
 /// `THEMES`. Saved profiles keep the black they chose (every saved `[nero]` table names it).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BlackVariant {
-    #[default]
     Graphite,
     Navy,
     Neutral,
     Warm,
     Cool,
     Oled,
+    /// The main palette (Scenes): deep blue (the default), green, wine and earth.
+    #[default]
+    Tide,
+    Moss,
+    Dusk,
+    Ember,
 }
 
 /// One surface/text colour set, `#rrggbb` (prototype `THEMES`).
@@ -1229,17 +1262,18 @@ pub struct BlackPalette {
 }
 
 impl BlackVariant {
-    pub const ALL: [BlackVariant; 6] = [Self::Graphite, Self::Navy, Self::Neutral, Self::Warm, Self::Cool, Self::Oled];
-    /// The tones Light mode has: neutral, navy and warm (prototype v3). The other dark tones
+    /// In picker order: the main palette first, then the greys and blacks.
+    pub const ALL: [BlackVariant; 10] =
+        [Self::Tide, Self::Moss, Self::Dusk, Self::Ember, Self::Graphite, Self::Navy, Self::Neutral, Self::Warm, Self::Cool, Self::Oled];
+    /// The tones Light mode has: the main palette, neutral, navy and warm. The other dark tones
     /// draw Light's neutral.
-    pub const LIGHT: [BlackVariant; 3] = [Self::Graphite, Self::Navy, Self::Warm];
+    pub const LIGHT: [BlackVariant; 7] = [Self::Tide, Self::Moss, Self::Dusk, Self::Ember, Self::Graphite, Self::Navy, Self::Warm];
 
     /// The Light tone this tone draws (`LIGHT`).
     pub fn light_family(self) -> Self {
         match self {
-            Self::Navy => Self::Navy,
-            Self::Warm => Self::Warm,
-            _ => Self::Graphite,
+            Self::Neutral | Self::Cool | Self::Oled => Self::Graphite,
+            own => own,
         }
     }
 
@@ -1259,6 +1293,10 @@ impl BlackVariant {
             Self::Warm => "Warm",
             Self::Cool => "Cool",
             Self::Oled => "OLED",
+            Self::Tide => "Tide",
+            Self::Moss => "Moss",
+            Self::Dusk => "Dusk",
+            Self::Ember => "Ember",
         }
     }
 
@@ -1271,6 +1309,10 @@ impl BlackVariant {
             Self::Warm => BlackPalette { void: "#080706", surf: "#0e0c0b", raised: "#171412", lift: "#1f1b18", well: "#030202", t1: "#f5f1eb", t2: "#b1aaa1", t3: "#8d867c" },
             Self::Cool => BlackPalette { void: "#05070a", surf: "#0a0d11", raised: "#12161c", lift: "#191e25", well: "#020304", t1: "#f0f3f7", t2: "#a4acb7", t3: "#828a96" },
             Self::Oled => BlackPalette { void: "#000000", surf: "#000000", raised: "#0f0f11", lift: "#18181b", well: "#000000", t1: "#f3f3f5", t2: "#a9a9b2", t3: "#878791" },
+            Self::Tide => BlackPalette { void: "#0c1728", surf: "#142032", raised: "#1a273a", lift: "#202f44", well: "#172335", t1: "#f2f5f8", t2: "#b2bbc8", t3: "#969fad" },
+            Self::Moss => BlackPalette { void: "#0c1b15", surf: "#14231d", raised: "#1b2b25", lift: "#20332c", well: "#172721", t1: "#f2f5f4", t2: "#b3bdb9", t3: "#96a19d" },
+            Self::Dusk => BlackPalette { void: "#20121a", surf: "#291b23", raised: "#31222a", lift: "#392832", well: "#2c1e26", t1: "#f6f3f5", t2: "#c2b7bd", t3: "#a69ba1" },
+            Self::Ember => BlackPalette { void: "#20140e", surf: "#291d17", raised: "#31241d", lift: "#392b23", well: "#2c201a", t1: "#f6f4f3", t2: "#c1b8b4", t3: "#a69c97" },
         }
     }
 
@@ -1279,6 +1321,10 @@ impl BlackVariant {
         match self.light_family() {
             Self::Navy => BlackPalette { void: "#edf0f5", surf: "#ffffff", raised: "#f5f7fa", lift: "#dce2eb", well: "#e8ecf2", t1: "#141a24", t2: "#4a5363", t3: "#5a6372" },
             Self::Warm => BlackPalette { void: "#f3f0eb", surf: "#fffefc", raised: "#f8f5f1", lift: "#e4ded6", well: "#eeeae4", t1: "#1c1915", t2: "#544c43", t3: "#655c52" },
+            Self::Tide => BlackPalette { void: "#eaf0f8", surf: "#fdfdff", raised: "#f4f7fc", lift: "#d7e0ef", well: "#e2e9f3", t1: "#121b29", t2: "#445163", t3: "#536073" },
+            Self::Moss => BlackPalette { void: "#eaf1ee", surf: "#fdfefd", raised: "#f4f8f6", lift: "#d7e3de", well: "#e2ebe7", t1: "#121e19", t2: "#45544d", t3: "#54635d" },
+            Self::Dusk => BlackPalette { void: "#f4edf0", surf: "#fefdfe", raised: "#faf5f7", lift: "#e8dce2", well: "#eee6ea", t1: "#22171d", t2: "#5a4b53", t3: "#695a62" },
+            Self::Ember => BlackPalette { void: "#f4eeeb", surf: "#fefdfd", raised: "#f9f6f4", lift: "#e7ddd8", well: "#eee7e3", t1: "#221814", t2: "#594d47", t3: "#695c55" },
             _ => BlackPalette { void: "#f1f1f0", surf: "#ffffff", raised: "#f7f7f6", lift: "#e3e3e1", well: "#ededec", t1: "#171717", t2: "#555555", t3: "#616161" },
         }
     }
@@ -1553,7 +1599,10 @@ impl Settings {
     /// (UI extracts it, falling back to the default preset).
     pub fn nero_accent_hex(&self) -> Option<String> {
         match self.nero.accent_mode {
-            AccentMode::FromWallpaper => self.new_tab.background.accent_hint().map(|a| a.hex().to_owned()),
+            AccentMode::FromWallpaper => match self.scene() {
+                Some(scene) => Some(scene.accent.hex().to_owned()),
+                None => self.new_tab.background.accent_hint().map(|a| a.hex().to_owned()),
+            },
             _ => self.nero.accent_hex(),
         }
     }
@@ -1982,11 +2031,11 @@ mod tests {
     #[test]
     fn nero_defaults_match_the_prototype() {
         let s = Settings::default();
-        assert_eq!(s.nero.black, BlackVariant::Graphite);
+        assert_eq!(s.nero.black, BlackVariant::Tide);
         assert_eq!((s.nero.marker, s.nero.glow), (TabMarker::None, false));
         let dot: Settings = toml::from_str("[nero]\nmarker = 'dot'\n").unwrap();
         assert_eq!(dot.nero.marker, TabMarker::Dot);
-        assert_eq!((s.nero.radius, s.nero.density, s.nero.clock), (10, Density::Regular, ClockStyle::None));
+        assert_eq!((s.nero.radius, s.nero.density, s.nero.clock), (10, Density::Regular, ClockStyle::Grotesk));
         // The retired greeting loads as the default (no header); the retired glow is forced off;
         // a saved marker is kept.
         let old: Settings = toml::from_str("[nero]\nclock = 'greeting'\nglow = true\nmarker = 'line'\n").unwrap();
@@ -1997,7 +2046,7 @@ mod tests {
         let coloured: Settings = toml::from_str("[appearance.signature]\nmonograms = true\n").unwrap();
         assert!(coloured.appearance.signature.monograms);
         assert_eq!(s.nero_accent_hex().as_deref(), Some("#80a7ea"));
-        assert_eq!(s.new_tab.background, NtpBackground::None);
+        assert_eq!((s.new_tab.background, s.new_tab.photo.as_str()), (NtpBackground::Photo, "ridge"));
         // Saved header and wallpaper choices are kept.
         let saved: Settings = toml::from_str("[nero]\nclock = 'grotesk'\n[new_tab]\nbackground = 'ambient'\n").unwrap();
         assert_eq!((saved.nero.clock, saved.new_tab.background), (ClockStyle::Grotesk, NtpBackground::Ambient));
@@ -2039,7 +2088,7 @@ mod tests {
         let light: Settings = toml::from_str("[nero]\nmode = 'light'\n").unwrap();
         assert_eq!(light.validated().nero.mode, NeroMode::Light);
         assert_eq!(Settings::default().nero.mode, NeroMode::Dark);
-        // Light has three tones; the others are drawn (and chosen) as Graphite.
+        // The tones Light lacks are drawn (and chosen) as Graphite.
         assert_eq!(BlackVariant::offered(NeroMode::Light), &BlackVariant::LIGHT);
         assert!(BlackVariant::Graphite.chosen(BlackVariant::Oled, NeroMode::Light));
         assert!(!BlackVariant::Graphite.chosen(BlackVariant::Oled, NeroMode::Dark));
@@ -2060,7 +2109,7 @@ mod tests {
         // A saved tone is kept; a profile that never saved one gets the new default.
         assert_eq!(lime.nero.black, BlackVariant::Navy);
         let fresh: Settings = toml::from_str("[nero]\nradius = 10\n").unwrap();
-        assert_eq!(fresh.nero.black, BlackVariant::Graphite);
+        assert_eq!(fresh.nero.black, BlackVariant::Tide);
         // Saving writes the new ids.
         assert!(toml::to_string(&lime).unwrap().contains("accent = \"sage\""));
     }
@@ -2155,7 +2204,10 @@ mod tests {
         // 0.4.0's Typographic page loads as Home; the background is on unless turned off.
         let old: Settings = toml::from_str("[new_tab]\nstyle = 'typographic'\n").unwrap();
         assert_eq!(old.new_tab.style, NewTabStyle::Home);
-        assert_eq!(old.new_tab.background, NtpBackground::None);
+        assert_eq!(old.new_tab.background, NtpBackground::Photo);
+        // An unknown photograph (a later version's) shows the default one.
+        let odd: Settings = toml::from_str("[new_tab]\nphoto = 'mars'\n").unwrap();
+        assert_eq!(odd.validated().new_tab.photo, "ridge");
         let picked: Settings =
             toml::from_str("[new_tab]\nwallpaper = false\nbackground = 'custom'\ncustom_background = 'C:/p.jpg'\n").unwrap();
         assert_eq!((picked.new_tab.background, picked.new_tab.custom_background.as_str()), (NtpBackground::Custom, "C:/p.jpg"));

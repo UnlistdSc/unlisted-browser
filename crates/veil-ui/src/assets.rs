@@ -418,6 +418,8 @@ mod tests {
         use veil_design::{radius, type_scale};
         let on = |set: &[f32], v: f32| set.iter().any(|s| (s - v).abs() < 0.01);
         let gradient_ok = ["onboarding\\tint.rs", "onboarding/tint.rs", "appearance.rs", "colour.rs", "ntp_customize.rs"];
+        // Scenes (D-044): the shade under white text on a photograph, black fading to nothing.
+        let shade_ok = ["settings\\nero_look.rs", "settings/nero_look.rs", "onboarding\\view.rs", "onboarding/view.rs", "ntp_photos.rs"];
         let mut problems = Vec::new();
         for path in ui_sources() {
             let text = std::fs::read_to_string(&path).unwrap();
@@ -453,7 +455,8 @@ mod tests {
                 }
                 if line.contains("linear_gradient(") && !line.trim_start().starts_with("use ") {
                     let p = path.to_string_lossy();
-                    if !gradient_ok.iter().any(|g| p.ends_with(g)) {
+                    let shade = shade_ok.iter().any(|g| p.ends_with(g)) && code.lines().skip(n + 1).take(3).filter(|l| l.contains("black()")).count() == 2;
+                    if !shade && !gradient_ok.iter().any(|g| p.ends_with(g)) {
                         problems.push(format!("{}: gradient", at(n)));
                     }
                 }

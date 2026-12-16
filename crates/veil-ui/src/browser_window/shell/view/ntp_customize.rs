@@ -1,8 +1,8 @@
 //! The Home new tab page's Customize panel (Nero, prototype prototype `#custom`; it
 //! replaced the D-035 dialog). It slides in on the right of the page while the page's column
 //! moves aside, so the page stays the preview: tabs on the side or on top, the accent (eight
-//! presets, a custom hue, or from the wallpaper), the wallpaper (Nero's five, your photo, and the
-//! older backgrounds folded under "More backgrounds"), the black, the clock style, the density,
+//! presets, a custom hue, or from the wallpaper), the scenes (a photograph with its tone, accent and
+//! mode), your photo, the drawn backgrounds folded under "More backgrounds", the tone, the clock style, the density,
 //! the corners and the motion, then what the page shows. Every change goes to the settings at
 //! once; closing (Escape, the close button, a click outside) keeps them.
 
@@ -14,6 +14,7 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement,
     Styled, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
+use veil_core::scenes;
 use veil_core::settings::{
     AccentMode, AccentPreset, BlackVariant, ClockFormat, ClockStyle, Density, Layout, NTP_GRADIENTS, NeroSettings, NtpBackground,
     NeroMode, Settings, TabMarker, TopSites,
@@ -41,11 +42,10 @@ const SECTION_STAGGER: u64 = 26;
 const SECTION_FADE: u64 = 200;
 const SECTION_RISE: f32 = 6.0;
 /// Inner width of the panel's body (its 1 px border, then 20 of padding each side).
-const BODY_W: f32 = k::PANEL_W - 42.0;
+pub(super) const BODY_W: f32 = k::PANEL_W - 42.0;
 const SWATCH: f32 = 28.0;
-const WALL_H: f32 = 62.0;
-const WALL_GAP: f32 = 8.0;
-const CHIP_H: f32 = 32.0;
+pub(super) const WALL_H: f32 = 62.0;
+pub(super) const WALL_GAP: f32 = 8.0;
 const CLOCK_H: f32 = 50.0;
 const SEG_H: f32 = 30.0;
 const SLIDER_HIT: f32 = 20.0;
@@ -93,9 +93,9 @@ pub(super) fn is_light(c: Hsla) -> bool {
     c.l > 0.6
 }
 
-type Edit = Rc<dyn Fn(&mut Settings)>;
+pub(super) type Edit = Rc<dyn Fn(&mut Settings)>;
 
-fn edit(f: impl Fn(&mut Settings) + 'static) -> Edit {
+pub(super) fn edit(f: impl Fn(&mut Settings) + 'static) -> Edit {
     Rc::new(f)
 }
 
@@ -134,7 +134,7 @@ fn accent_for_hue(h: f32) -> String {
 }
 
 /// Selecting a background shows it.
-fn set_background(s: &mut Settings, value: NtpBackground) {
+pub(super) fn set_background(s: &mut Settings, value: NtpBackground) {
     s.new_tab.background = value;
     s.new_tab.show_background = true;
 }
@@ -164,7 +164,7 @@ fn motion_choice(s: &Settings) -> Option<usize> {
 }
 
 /// Border width that the fixed `border_N` steps do not have (1.5 px rings).
-fn border_w<E: Styled>(mut el: E, w: f32) -> E {
+pub(super) fn border_w<E: Styled>(mut el: E, w: f32) -> E {
     let s = el.style();
     let w: gpui::AbsoluteLength = px(w).into();
     s.border_widths.top = Some(w);
@@ -261,7 +261,7 @@ impl BrowserWindow {
     }
 
     /// `el` as a choice that applies `f` (click, Enter, Space).
-    fn ntp_choice(&self, el: Stateful<Div>, t: &Tokens, f: Edit, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn ntp_choice(&self, el: Stateful<Div>, t: &Tokens, f: Edit, cx: &mut Context<Self>) -> Stateful<Div> {
         focusable(el, t, act(cx, move |this, _, cx| this.ntp_set(&f, cx)))
     }
 
@@ -271,16 +271,18 @@ impl BrowserWindow {
         let speed = crate::motion::nero_speed(cx);
         let ms = elapsed(at, speed);
         let (p, _) = panel_progress(open, from, ms);
-        let st = app::settings(cx).clone();
+        let mut st = app::settings(cx).clone();
+        // The tone and the accent that show, also when they come from the photograph.
+        crate::online_photos::show_colors(&mut st);
         let mut moving = false;
 
-        // Mode and tone first, as in Settings › Appearance.
+        // The background first: one click sets the whole look; below, each part on its own.
         let sections = [
+            self.ntp_cz_wallpaper(&st, t, speed, &mut moving, cx),
             self.ntp_cz_black(&st, t, speed, &mut moving, cx),
             self.ntp_cz_accent(&st, t, cx),
             self.ntp_cz_tabs(t, cx),
             self.ntp_cz_marker(&st, t, speed, &mut moving, cx),
-            self.ntp_cz_wallpaper(&st, t, cx),
             self.ntp_cz_clock(&st, t, cx),
             self.ntp_cz_density(&st, t, speed, &mut moving, cx),
             self.ntp_cz_corners(&st, t, speed, &mut moving, cx),
@@ -334,6 +336,10 @@ impl BrowserWindow {
             t,
             edit(|s| {
                 s.nero = NeroSettings::default();
+                s.apply_scene(&scenes::DEFAULT);
+                s.new_tab.photo_topics.clear();
+                s.new_tab.photo_every = Default::default();
+                s.new_tab.photo_colors = true;
                 s.appearance.reduce_motion = false;
                 s.motion.speed = 1.0;
             }),
@@ -441,7 +447,7 @@ impl BrowserWindow {
     /// A segmented control (prototype `.seg`): equal options in a well, the knob gliding to the
     /// chosen one. `on`: the chosen option, if any is.
     #[allow(clippy::too_many_arguments)]
-    fn ntp_seg(
+    pub(super) fn ntp_seg(
         &mut self,
         key: &'static str,
         options: Vec<(SharedString, Edit)>,
@@ -618,7 +624,7 @@ impl BrowserWindow {
     }
 
     /// A switch (Nero: accent track when on).
-    fn ntp_switch(&mut self, id: &'static str, on: bool, t: &Tokens, f: Edit, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn ntp_switch(&mut self, id: &'static str, on: bool, t: &Tokens, f: Edit, cx: &mut Context<Self>) -> AnyElement {
         let knob = div().size(px(14.0)).rounded_full().bg(if on { t.accent_text } else { t.muted });
         let el = div()
             .id(id)
@@ -639,7 +645,7 @@ impl BrowserWindow {
     }
 
     /// A row of the page section: label on the left, control on the right.
-    fn ntp_row(label: impl Into<SharedString>, control: impl IntoElement, t: &Tokens) -> Div {
+    pub(super) fn ntp_row(label: impl Into<SharedString>, control: impl IntoElement, t: &Tokens) -> Div {
         div()
             .min_h(px(34.0))
             .flex()
@@ -653,7 +659,7 @@ impl BrowserWindow {
     }
 
     /// A quiet text button (footer style).
-    fn ntp_link(&mut self, id: &'static str, label: impl Into<SharedString>, t: &Tokens, f: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn ntp_link(&mut self, id: &'static str, label: impl Into<SharedString>, t: &Tokens, f: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static, cx: &mut Context<Self>) -> AnyElement {
         let el = div()
             .id(id)
             .relative()
@@ -670,7 +676,7 @@ impl BrowserWindow {
     }
 
     /// An image for a wallpaper tile, made in the background (the tile is plain until then).
-    fn ntp_wall_image(&mut self, spec: &crate::backgrounds::Spec, cx: &mut Context<Self>) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    pub(super) fn ntp_wall_image(&mut self, spec: &crate::backgrounds::Spec, cx: &mut Context<Self>) -> Option<std::sync::Arc<gpui::RenderImage>> {
         use crate::backgrounds as bg;
         if let Some(img) = bg::cached(spec) {
             return Some(img);
@@ -706,7 +712,7 @@ impl BrowserWindow {
             .relative()
             .size_full()
             .rounded(px(r))
-            .bg(if t.dark { gpui::black() } else { t.lift })
+            .bg(if image.is_some() { gpui::transparent_black() } else { t.raised })
             .children(image.map(|img| gpui::img(gpui::ImageSource::Render(img)).absolute().top_0().left_0().size_full().rounded(px(r))))
             .child(
                 div()
@@ -714,13 +720,13 @@ impl BrowserWindow {
                     .left_0()
                     .right_0()
                     .bottom_0()
-                    .h(px(28.0))
+                    .h(px(36.0))
                     .rounded_b(px(r))
-                    .bg(linear_gradient(180.0, linear_color_stop(gpui::black().opacity(0.0), 0.0), linear_color_stop(gpui::black().opacity(0.55), 1.0))),
+                    .bg(linear_gradient(180.0, linear_color_stop(gpui::black().opacity(0.0), 0.0), linear_color_stop(gpui::black().opacity(0.58), 0.7))),
             )
-            .child(div().absolute().left(px(6.0)).bottom(px(4.0)).text_size(px(k::PANEL_THUMB)).text_color(gpui::rgb(0xe8e8ec)).child(label.into()))
+            .child(div().absolute().left(px(6.0)).bottom(px(4.0)).text_size(px(k::PANEL_THUMB)).text_color(gpui::white()).child(label.into()))
             .children(self.probe(id.to_owned()));
-        let tile = border_w(self.ntp_choice(tile, t, f, cx), 1.5).border_color(if on { t.accent } else { t.over.opacity(0.06) });
+        let tile = border_w(self.ntp_choice(tile, t, f, cx), 1.5).border_color(if on { t.accent } else { gpui::transparent_black() });
         div()
             .relative()
             .w(px(w))
@@ -790,6 +796,7 @@ impl BrowserWindow {
                 el,
                 t,
                 edit(move |s| {
+                    crate::online_photos::own_colors(s);
                     s.nero.accent_mode = AccentMode::Preset;
                     s.nero.accent = a;
                 }),
@@ -811,7 +818,10 @@ impl BrowserWindow {
             .bg(if custom { hex(&n.accent_custom) } else { t.raised })
             .when(!custom, |d| d.child(crate::assets::icon("plus", 14.0, t.muted)))
             .children(self.probe("ntp-accent-custom"));
-        let el = self.ntp_choice(el, t, edit(|s| s.nero.accent_mode = AccentMode::Custom), cx).rounded_full();
+        let el = self.ntp_choice(el, t, edit(|s| {
+            crate::online_photos::own_colors(s);
+            s.nero.accent_mode = AccentMode::Custom;
+        }), cx).rounded_full();
         let el = if custom { el } else { el.border_color(t.over.opacity(0.12)) };
         row = row.child(ring(div().relative().child(el), custom));
         // From the wallpaper.
@@ -823,16 +833,19 @@ impl BrowserWindow {
             .rounded_full()
             .child(gpui::img(gpui::ImageSource::Render(auto_ring())).absolute().top(px(-2.0)).left(px(-2.0)).size(px(SWATCH)))
             .children(self.probe("ntp-accent-auto"));
-        let el = self.ntp_choice(el, t, edit(|s| s.nero.accent_mode = AccentMode::FromWallpaper), cx).rounded_full();
+        let el = self.ntp_choice(el, t, edit(|s| {
+            crate::online_photos::own_colors(s);
+            s.nero.accent_mode = AccentMode::FromWallpaper;
+        }), cx).rounded_full();
         row = row.child(ring(div().relative().child(el), auto));
 
         let name: SharedString = match n.accent_mode {
             AccentMode::Preset => n.accent.label().into(),
             AccentMode::Custom => format!("Custom · {}", n.accent_custom).into(),
-            AccentMode::FromWallpaper => match st.new_tab.background.accent_hint() {
+            AccentMode::FromWallpaper => match st.scene().map(|s| s.accent).or(st.new_tab.background.accent_hint()) {
                 Some(a) => format!("From wallpaper · {}", a.label()).into(),
-                None if st.new_tab.background == NtpBackground::Custom => "From your photo".into(),
-                None => "From wallpaper · Lime".into(),
+                None if matches!(st.new_tab.background, NtpBackground::Custom | NtpBackground::Online) => "From your photo".into(),
+                None => "From wallpaper".into(),
             },
         };
         let mut col = div().flex().flex_col().child(row);
@@ -854,21 +867,26 @@ impl BrowserWindow {
         Self::ntp_section("Accent", Some(name), col, t)
     }
 
-    fn ntp_cz_wallpaper(&mut self, st: &Settings, t: &Tokens, cx: &mut Context<Self>) -> Div {
+    fn ntp_cz_wallpaper(&mut self, st: &Settings, t: &Tokens, speed: f32, moving: &mut bool, cx: &mut Context<Self>) -> Div {
         use crate::backgrounds::{self as bg, Source, Spec, Style};
         let nt = &st.new_tab;
         let cur = if nt.show_background { nt.background } else { NtpBackground::None };
         let aspect = ((BODY_W - 2.0 * WALL_GAP) / 3.0) / WALL_H;
-        // Nero's wallpapers have their own colours: one thumbnail whatever the theme.
-        let fixed = |style| Spec::thumbnail(Source::Generated(style), gpui::black(), gpui::black(), true, aspect);
+        // Photographs and Nero's wallpapers have their own colours: one thumbnail whatever the theme.
+        let own = |source: Source| {
+            if source.photographic() {
+                Spec::tile(source, (BODY_W - 2.0 * WALL_GAP) / 3.0 - 3.0, WALL_H - 3.0)
+            } else {
+                Spec::thumbnail(source, gpui::black(), gpui::black(), true, aspect)
+            }
+        };
         let mut grid = div().flex().flex_wrap().gap(px(WALL_GAP));
-        // Ambient (the site's) is drawn in this page's colour and accent; Contour is under "More".
-        for (style, label) in [(Style::Ambient, "Ambient"), (Style::Nero, "Nero"), (Style::Eclipse, "Eclipse"), (Style::Dune, "Dune"), (Style::Silk, "Silk")] {
-            let value = style.setting();
-            let spec = if style == Style::Ambient { Spec::thumbnail(Source::Generated(style), t.surface, t.accent, true, aspect) } else { fixed(style) };
-            let img = self.ntp_wall_image(&spec, cx);
-            let id = format!("ntp-wall-{}", label.to_ascii_lowercase());
-            grid = grid.child(self.ntp_wall_tile(&id, img, label, cur == value, t, edit(move |s| set_background(s, value)), cx));
+        let chosen = st.scene();
+        for scene in &scenes::SCENES {
+            let img = self.ntp_wall_image(&own(Source::Photo(scene.id)), cx);
+            let id = format!("ntp-scene-{}", scene.id);
+            let on = chosen.is_some_and(|c| c.id == scene.id);
+            grid = grid.child(self.ntp_wall_tile(&id, img, scene.name, on, t, edit(move |s| s.apply_scene(scene)), cx));
         }
         // Your photo: chosen with the system picker; once there, a click shows it and the small
         // button replaces it.
@@ -894,7 +912,7 @@ impl BrowserWindow {
             let el = focusable(el, t, act(cx, |this, _, cx| this.ntp_choose_picture(cx)));
             grid = grid.child(border_w(el, 1.5).border_color(t.over.opacity(0.06)));
         } else {
-            let spec = Spec::thumbnail(Source::Picture(custom.into()), gpui::black(), gpui::black(), true, aspect);
+            let spec = own(Source::Picture(custom.into()));
             let img = self.ntp_wall_image(&spec, cx);
             let failed = img.is_none() && bg::failed(&spec);
             let label = if failed { "Can't be read" } else { "Your photo" };
@@ -915,38 +933,50 @@ impl BrowserWindow {
             grid = grid.child(tile.child(div().absolute().top(px(4.0)).right(px(4.0)).child(replace)));
         }
 
-        // The older backgrounds.
-        let more = self.shell.ntp.more_backgrounds;
-        let toggle = div()
-            .id("ntp-wall-more")
+        // A different scene's photograph each day, then the plain page.
+        let today = bg::photo_of_day(st.nero.mode);
+        let img = self.ntp_wall_image(&own(Source::Photo(today.id)), cx);
+        let on = cur == NtpBackground::PhotoDaily;
+        grid = grid.child(self.ntp_wall_tile("ntp-wall-photo-daily", img, "Daily photo", on, t, edit(|s| set_background(s, NtpBackground::PhotoDaily)), cx));
+        let none = div()
+            .id("ntp-wall-none")
             .relative()
-            .mt(px(10.0))
-            .h(px(28.0))
+            .size_full()
             .flex()
             .items_center()
-            .gap(px(6.0))
-            .px(px(4.0))
-            .ml(px(-6.0))
-            .rounded(px(t.r_ctl))
-            .text_size(px(k::PANEL_OPTION))
+            .justify_center()
+            .rounded(px(t.r_ctl + 2.0))
+            .bg(t.surface)
+            .text_size(px(k::PANEL_THUMB))
             .text_color(t.muted)
-            .hover(|s| s.text_color(t.text))
-            .child(crate::assets::icon(if more { "up" } else { "down" }, 14.0, t.muted))
-            .child("More backgrounds")
-            .children(self.probe("ntp-wall-more"));
-        let toggle = focusable(
-            toggle,
-            t,
-            act(cx, |this, _, cx| {
-                this.shell.ntp.more_backgrounds = !this.shell.ntp.more_backgrounds;
-                cx.notify();
-            }),
-        );
-        let mut col = div().flex().flex_col().child(grid).child(div().flex().child(toggle));
+            .child("None")
+            .children(self.probe("ntp-wall-none"));
+        let none_on = cur == NtpBackground::None;
+        let none = border_w(self.ntp_choice(none, t, edit(|s| s.new_tab.show_background = false), cx), 1.5)
+            .border_color(if none_on { t.accent } else { t.over.opacity(0.1) });
+        grid = grid.child(div().w(px(w)).h(px(WALL_H)).child(none));
+
+        let shown = if on { Some(today) } else { chosen };
+        let credit = shown.map(|s| div().mt(px(10.0)).text_size(px(k::PANEL_THUMB)).text_color(t.hint).child(format!("Photo: {}, Unsplash", s.author)));
+
+        // The drawn backgrounds.
+        let more = self.shell.ntp.more_backgrounds;
+        let toggle = self.ntp_fold("ntp-wall-more", more, "More backgrounds", t, |this| this.shell.ntp.more_backgrounds = !this.shell.ntp.more_backgrounds, cx);
+        let included = div().mt(px(16.0)).mb(px(8.0)).text_size(px(k::PANEL_THUMB)).text_color(t.hint).child("Included, with their own colours");
+        let mut col = div().flex().flex_col().child(self.ntp_cz_online(st, t, speed, moving, cx)).child(included).child(grid).children(credit).child(div().flex().child(toggle));
         if more {
             let dark = cx.theme_dark();
             let themed = |source| Spec::thumbnail(source, t.surface, t.accent, dark, aspect);
             let mut older = div().mt(px(8.0)).flex().flex_wrap().gap(px(WALL_GAP));
+            // Ambient (the site's) is drawn in this page's colour and accent.
+            for (style, label) in [(Style::Ambient, "Ambient"), (Style::Nero, "Nero"), (Style::Eclipse, "Eclipse"), (Style::Dune, "Dunes"), (Style::Silk, "Silk")] {
+                let value = style.setting();
+                let source = Source::Generated(style);
+                let spec = if style == Style::Ambient { Spec::thumbnail(source, t.surface, t.accent, true, aspect) } else { own(source) };
+                let img = self.ntp_wall_image(&spec, cx);
+                let id = format!("ntp-wall-{}", style.label().to_ascii_lowercase());
+                older = older.child(self.ntp_wall_tile(&id, img, label, cur == value, t, edit(move |s| set_background(s, value)), cx));
+            }
             let today = bg::daily();
             for (source, value, label) in [
                 (Source::Generated(today), NtpBackground::Daily, format!("Daily · {}", today.label())),
@@ -959,23 +989,6 @@ impl BrowserWindow {
                 let id = format!("ntp-wall-{}", value_slug(value));
                 older = older.child(self.ntp_wall_tile(&id, img, label, cur == value, t, edit(move |s| set_background(s, value)), cx));
             }
-            let none = div()
-                .id("ntp-wall-none")
-                .relative()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(t.r_ctl + 2.0))
-                .bg(t.surface)
-                .text_size(px(k::PANEL_THUMB))
-                .text_color(t.muted)
-                .child("None")
-                .children(self.probe("ntp-wall-none"));
-            let none_on = cur == NtpBackground::None;
-            let none = border_w(self.ntp_choice(none, t, edit(|s| s.new_tab.show_background = false), cx), 1.5)
-                .border_color(if none_on { t.accent } else { t.over.opacity(0.06) });
-            older = older.child(div().w(px(w)).h(px(WALL_H)).child(none));
             col = col.child(older);
 
             let mut colours = div().mt(px(14.0)).flex().justify_between();
@@ -1015,7 +1028,42 @@ impl BrowserWindow {
             }
             col = col.child(colours).child(grads);
         }
-        Self::ntp_section("Wallpaper", None, col, t)
+        let name: SharedString = match shown {
+            Some(s) => s.name.into(),
+            None if cur == NtpBackground::Custom => "Your photo".into(),
+            None if cur == NtpBackground::Online => "New photos".into(),
+            None => drawn_label(cur).into(),
+        };
+        Self::ntp_section("Background", Some(name), col, t)
+    }
+
+    /// The quiet line that unfolds more choices below it.
+    pub(super) fn ntp_fold(&mut self, id: &'static str, open: bool, label: impl Into<SharedString>, t: &Tokens, flip: impl Fn(&mut Self) + 'static, cx: &mut Context<Self>) -> Stateful<Div> {
+        let toggle = div()
+            .id(id)
+            .relative()
+            .mt(px(6.0))
+            .h(px(28.0))
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(4.0))
+            .ml(px(-6.0))
+            .rounded(px(t.r_ctl))
+            .text_size(px(k::PANEL_OPTION))
+            .text_color(t.muted)
+            .hover(|s| s.text_color(t.text))
+            .child(crate::assets::icon(if open { "up" } else { "down" }, 14.0, t.muted))
+            .child(label.into())
+            .children(self.probe(id));
+        focusable(
+            toggle,
+            t,
+            act(cx, move |this, _, cx| {
+                flip(this);
+                cx.notify();
+            }),
+        )
     }
 
     fn ntp_choose_picture(&mut self, cx: &mut Context<Self>) {
@@ -1026,52 +1074,39 @@ impl BrowserWindow {
     }
 
     fn ntp_cz_black(&mut self, st: &Settings, t: &Tokens, speed: f32, moving: &mut bool, cx: &mut Context<Self>) -> Div {
-        // Dark or Light, then six tones: two rows of three.
+        // Dark or Light, then the tones: one row of dots, the chosen one named above.
         let options = NeroMode::ALL.iter().map(|&m| (SharedString::from(m.label()), edit(move |s| s.nero.mode = m))).collect();
         let on = NeroMode::ALL.iter().position(|&m| m == st.nero.mode);
         let mode = self.ntp_seg("ntp-cz-mode", options, on, t, speed, moving, cx);
-        let mut rows = div().flex().flex_col().gap(px(6.0)).child(div().mb(px(4.0)).child(mode));
-        let mut row = div().flex().gap(px(6.0));
         let light = st.nero.mode == NeroMode::Light;
-        for (i, &b) in BlackVariant::offered(st.nero.mode).iter().enumerate() {
-            if i > 0 && i % 3 == 0 {
-                rows = rows.child(std::mem::replace(&mut row, div().flex().gap(px(6.0))));
-            }
+        let offered = BlackVariant::offered(st.nero.mode);
+        let mut name = None;
+        let mut row = div().mt(px(12.0)).flex().items_center().px(px(4.0)).h(px(SWATCH + 10.0));
+        row = if offered.len() > 8 { row.justify_between() } else { row.gap(px(9.0)) };
+        for &b in offered {
             let on = b.chosen(st.nero.black, st.nero.mode);
             let pal = if light { b.light_palette() } else { b.palette() };
             let id = format!("ntp-black-{}", b.label().to_ascii_lowercase());
-            let dot = div()
-                .size(px(12.0))
-                .flex_none()
-                .rounded_full()
-                .border_1()
-                .border_color(t.over.opacity(0.18))
-                .bg(linear_gradient(135.0, linear_color_stop(hex(pal.lift), 0.5), linear_color_stop(hex(pal.void), 0.5)));
-            let chip = div()
+            if on {
+                name = Some(SharedString::from(b.label()));
+            }
+            let (tint, deep) = tone_dot(hex(pal.lift), hex(pal.void), light);
+            let el = div()
                 .id(SharedString::from(id.clone()))
                 .relative()
-                .flex_1()
-                .min_w_0()
-                .h(px(CHIP_H))
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap(px(7.0))
-                .rounded(px(t.r_ctl))
-                .bg(t.raised)
-                .hover(|s| s.bg(Tokens::mix(t.raised, t.lift, 0.7)))
-                .text_size(px(k::PANEL_OPTION))
-                .text_color(if on { t.text } else { t.muted })
-                .when(on, |d| d.font_weight(FontWeight::MEDIUM))
-                .child(top_light(t.hi, t.r_ctl, 2.0))
-                .child(dot)
-                .child(b.label())
+                .size(px(SWATCH))
+                .rounded_full()
+                .bg(linear_gradient(135.0, linear_color_stop(tint, 0.5), linear_color_stop(deep, 0.5)))
+                .tooltip(crate::tooltip::tooltip(b.label()))
                 .children(self.probe(id));
-            let chip = self.ntp_choice(chip, t, edit(move |s| s.nero.black = b), cx);
-            row = row.child(border_w(chip, 1.5).border_color(if on { t.accent } else { gpui::transparent_black() }));
+            let el = border_w(self.ntp_choice(el, t, edit(move |s| {
+                crate::online_photos::own_colors(s);
+                s.nero.black = b;
+            }), cx).rounded_full(), 1.0).border_color(t.over.opacity(0.16));
+            let ring = on.then(|| border_w(div().absolute().top(px(-4.0)).left(px(-4.0)).size(px(SWATCH + 8.0)).rounded_full(), 1.5).border_color(t.text));
+            row = row.child(div().relative().child(el).children(ring));
         }
-        rows = rows.child(row);
-        Self::ntp_section("Tone", None, rows, t)
+        Self::ntp_section("Tone", name, div().flex().flex_col().child(mode).child(row), t)
     }
 
     fn ntp_cz_clock(&mut self, st: &Settings, t: &Tokens, cx: &mut Context<Self>) -> Div {
@@ -1300,6 +1335,30 @@ impl BrowserWindow {
     }
 }
 
+/// The two halves of a tone's dot: its tint, lifted so that deep tones tell apart at this size,
+/// and its window colour.
+fn tone_dot(lift: Hsla, void: Hsla, light: bool) -> (Hsla, Hsla) {
+    let tint = match (light, lift.s > 0.08) {
+        (false, true) => Hsla { l: 0.46, s: (lift.s * 1.1).min(0.5), ..lift },
+        (true, true) => Hsla { l: lift.l * 0.82, ..lift },
+        _ => lift,
+    };
+    (tint, void)
+}
+
+/// The name of a background that is not a photograph.
+fn drawn_label(value: NtpBackground) -> &'static str {
+    match value {
+        NtpBackground::Color => "Colour",
+        NtpBackground::Gradient => "Gradient",
+        NtpBackground::None => "None",
+        _ => match crate::backgrounds::source(value, "") {
+            Some(crate::backgrounds::Source::Generated(style)) if value != NtpBackground::Daily => style.label(),
+            _ => "Daily",
+        },
+    }
+}
+
 /// The slug of an older background in probe ids.
 fn value_slug(value: NtpBackground) -> &'static str {
     match value {
@@ -1403,6 +1462,23 @@ mod tests {
         s.appearance.reduce_motion = false;
         s.motion.speed = 0.8;
         assert_eq!(motion_choice(&s), None);
+    }
+
+    #[test]
+    fn tones_tell_apart_in_their_dots() {
+        for light in [false, true] {
+            let mode = if light { NeroMode::Light } else { NeroMode::Dark };
+            let dots: Vec<_> = BlackVariant::offered(mode)
+                .iter()
+                .map(|b| {
+                    let p = if light { b.light_palette() } else { b.palette() };
+                    tone_dot(hex(p.lift), hex(p.void), light)
+                })
+                .collect();
+            for (i, a) in dots.iter().enumerate() {
+                assert!(dots[i + 1..].iter().all(|b| a != b), "two tones look the same");
+            }
+        }
     }
 
     #[test]

@@ -16,6 +16,7 @@ mod ntp;
 mod ntp_clock;
 mod ntp_favorites;
 mod ntp_customize;
+mod ntp_photos;
 mod primitives;
 mod rail;
 mod sidebar;

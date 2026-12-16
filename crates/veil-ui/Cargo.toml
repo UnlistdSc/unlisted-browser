@@ -28,6 +28,8 @@ tracing.workspace = true
 unicode-segmentation = "1"
 serde_json = { workspace = true, optional = true }
 async-channel.workspace = true
+# Photographs on the new tab page at the screen's own pixels (Lanczos, SIMD).
+fast_image_resize = "6.2.0"
 
 [features]
 # Dev-only UI test hooks (state dump for scripted Tier 1 checks). Refused in release builds.

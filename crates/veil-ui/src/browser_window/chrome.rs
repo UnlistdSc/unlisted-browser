@@ -2787,6 +2787,10 @@ impl BrowserWindow {
             self.shell.ntp.entrance = None;
         }
         let content = match page {
+            // A view that has not drawn yet leaves the page area empty, and the desktop would
+            // show through it (a new tab page turning into a site, a link opened in a new tab, a
+            // sleeping tab woken): a plain page until it has drawn (`pending_views`).
+            Page::Live if self.active_view_cover(cx) => Some(native_page(c)),
             Page::Live => None,
             Page::NewTab if super::shell::enabled() => Some(self.shell_ntp(window, cx)),
             Page::NewTab => Some(self.render_new_tab_page(window, c, cx)),
@@ -2887,6 +2891,7 @@ fn report_bounds(weak: &gpui::WeakEntity<BrowserWindow>, key: Occluder, bounds: 
 
 impl Render for BrowserWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::backgrounds::note_scale(window.scale_factor());
         // Dev test hooks: one render starts (its work is closed by the deferred record below).
         #[cfg(feature = "ui-test-hooks")]
         self.frame_probe.tick();
@@ -3246,7 +3251,15 @@ fn bind_actions(root: Div, cx: &mut Context<BrowserWindow>) -> Div {
         s::ToggleLayout => Cmd::ToggleLayout,
     );
     root = root
-        .on_action(cx.listener(|_, _: &s::FocusNext, window, _| window.focus_next()))
-        .on_action(cx.listener(|_, _: &s::FocusPrev, window, _| window.focus_prev()));
+        .on_action(cx.listener(|_, _: &s::FocusNext, window, cx| {
+            crate::focus_visible::note_navigation();
+            window.focus_next();
+            cx.notify();
+        }))
+        .on_action(cx.listener(|_, _: &s::FocusPrev, window, cx| {
+            crate::focus_visible::note_navigation();
+            window.focus_prev();
+            cx.notify();
+        }));
     root
 }

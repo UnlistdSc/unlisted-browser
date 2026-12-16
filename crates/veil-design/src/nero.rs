@@ -13,8 +13,7 @@ use crate::{Appearance, Color, Density as ThemeDensity, FontChoice, Material, Ma
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Black {
     /// Quiet's neutral greys (Quiet, tone "neutral"): a dark grey frame
-    /// around a lighter page card. Default for new profiles.
-    #[default]
+    /// around a lighter page card.
     Graphite,
     /// The site's navy (unlistd.xyz): a lighter navy frame around a darker screen.
     Navy,
@@ -22,10 +21,33 @@ pub enum Black {
     Warm,
     Cool,
     Oled,
+    /// The four colours of the main palette (docs/DESIGN_SYSTEM.md §2, "Scenes"): deep tints of
+    /// one lightness ladder, made in OKLCH so they weigh the same next to a photograph.
+    #[default]
+    Tide,
+    Moss,
+    Dusk,
+    Ember,
 }
 
 impl Black {
-    pub const ALL: [Black; 6] = [Black::Graphite, Black::Navy, Black::Neutral, Black::Warm, Black::Cool, Black::Oled];
+    pub const ALL: [Black; 10] = [
+        Black::Tide,
+        Black::Moss,
+        Black::Dusk,
+        Black::Ember,
+        Black::Graphite,
+        Black::Navy,
+        Black::Neutral,
+        Black::Warm,
+        Black::Cool,
+        Black::Oled,
+    ];
+
+    /// The temperature draws its pages as a card lighter than its frame.
+    pub const fn carded(self) -> bool {
+        matches!(self, Black::Graphite | Black::Tide | Black::Moss | Black::Dusk | Black::Ember)
+    }
 
     /// The temperature draws its own pages darker than its frame (the site's screen in its frame).
     pub const fn framed(self) -> bool {
@@ -40,6 +62,10 @@ impl Black {
             Black::Warm => "Warm",
             Black::Cool => "Cool",
             Black::Oled => "OLED",
+            Black::Tide => "Tide",
+            Black::Moss => "Moss",
+            Black::Dusk => "Dusk",
+            Black::Ember => "Ember",
         }
     }
 }
@@ -142,6 +168,58 @@ pub const OLED: Layers = Layers {
     t3: c(0x878791),
 };
 
+// The main palette. Each colour keeps the same OKLCH lightness per layer (frame .205, page .242,
+// well .256, raised .272, selected .302, text .968 / .79 / .70) and changes only hue and chroma:
+// Tide 258, Moss 168, Dusk 345, Ember 48. Faint text reads at 4.5:1 on every layer.
+
+/// Deep sea blue, around the brand's own tint (#80A7EA). The default.
+pub const TIDE: Layers = Layers {
+    void: c(0x0C1728),
+    surface: c(0x142032),
+    raised: c(0x1A273A),
+    lift: c(0x202F44),
+    well: c(0x172335),
+    t1: c(0xF2F5F8),
+    t2: c(0xB2BBC8),
+    t3: c(0x969FAD),
+};
+
+/// Forest green.
+pub const MOSS: Layers = Layers {
+    void: c(0x0C1B15),
+    surface: c(0x14231D),
+    raised: c(0x1B2B25),
+    lift: c(0x20332C),
+    well: c(0x172721),
+    t1: c(0xF2F5F4),
+    t2: c(0xB3BDB9),
+    t3: c(0x96A19D),
+};
+
+/// Wine, the sky after sunset.
+pub const DUSK: Layers = Layers {
+    void: c(0x20121A),
+    surface: c(0x291B23),
+    raised: c(0x31222A),
+    lift: c(0x392832),
+    well: c(0x2C1E26),
+    t1: c(0xF6F3F5),
+    t2: c(0xC2B7BD),
+    t3: c(0xA69BA1),
+};
+
+/// Burnt earth.
+pub const EMBER: Layers = Layers {
+    void: c(0x20140E),
+    surface: c(0x291D17),
+    raised: c(0x31241D),
+    lift: c(0x392B23),
+    well: c(0x2C201A),
+    t1: c(0xF6F4F3),
+    t2: c(0xC1B8B4),
+    t3: c(0xA69C97),
+};
+
 pub const fn layers(b: Black) -> Layers {
     match b {
         Black::Graphite => GRAPHITE,
@@ -150,6 +228,10 @@ pub const fn layers(b: Black) -> Layers {
         Black::Warm => WARM,
         Black::Cool => COOL,
         Black::Oled => OLED,
+        Black::Tide => TIDE,
+        Black::Moss => MOSS,
+        Black::Dusk => DUSK,
+        Black::Ember => EMBER,
     }
 }
 
@@ -450,17 +532,19 @@ pub mod ntp {
     pub const PANEL_VALUE: f32 = 12.0;
 
     /// Layout (DIP).
-    pub const DATE_GAP: f32 = 22.0;
-    pub const SEARCH_GAP: f32 = 28.0;
+    pub const DATE_GAP: f32 = 2.0;
+    /// More of it under the Serif clock, whose 3, 4, 5, 7 and 9 reach below the line.
+    pub const SERIF_DROP: f32 = 18.0;
+    pub const SEARCH_GAP: f32 = 34.0;
     pub const SEARCH_W: f32 = 560.0;
     pub const SEARCH_H: f32 = 46.0;
-    pub const FAVS_GAP: f32 = 22.0;
+    pub const FAVS_GAP: f32 = 26.0;
     pub const FAV_W: f32 = 84.0;
     pub const FAV_TILE: f32 = 56.0;
     pub const FAV_ICON: f32 = 24.0;
     pub const FAV_SPACING: f32 = 14.0;
     /// Room kept under the centred column (the footer).
-    pub const BOTTOM: f32 = 64.0;
+    pub const BOTTOM: f32 = 20.0;
     /// The clock sweep (the bar under the clock): width, gap under the digits.
     pub const SWEEP_W: f32 = 44.0;
     pub const SWEEP_GAP: f32 = 14.0;
@@ -553,9 +637,10 @@ pub mod motion {
     pub const SPACE_STAGGER_IN: u64 = 28;
     pub const SPACE_STAGGER_MAX: u64 = 10;
     pub const NTP: u64 = 320;
-    pub const THEME: u64 = 250;
+    pub const THEME: u64 = 320;
     pub const ACCENT: u64 = 250;
-    pub const WALLPAPER: u64 = 300;
+    /// One background crossing into the next.
+    pub const WALLPAPER: u64 = 520;
     pub const CORNERS: u64 = 250;
     pub const COUNT: u64 = 700;
 }
@@ -601,11 +686,64 @@ pub const LIGHT_WARM: Layers = Layers {
     t3: c(0x655C52),
 };
 
-/// The Light layers of a tone: Navy and Warm keep their temperature, the others are neutral.
+/// Light Tide.
+pub const LIGHT_TIDE: Layers = Layers {
+    void: c(0xEAF0F8),
+    surface: c(0xFDFDFF),
+    raised: c(0xF4F7FC),
+    lift: c(0xD7E0EF),
+    well: c(0xE2E9F3),
+    t1: c(0x121B29),
+    t2: c(0x445163),
+    t3: c(0x536073),
+};
+
+/// Light Moss.
+pub const LIGHT_MOSS: Layers = Layers {
+    void: c(0xEAF1EE),
+    surface: c(0xFDFEFD),
+    raised: c(0xF4F8F6),
+    lift: c(0xD7E3DE),
+    well: c(0xE2EBE7),
+    t1: c(0x121E19),
+    t2: c(0x45544D),
+    t3: c(0x54635D),
+};
+
+/// Light Dusk.
+pub const LIGHT_DUSK: Layers = Layers {
+    void: c(0xF4EDF0),
+    surface: c(0xFEFDFE),
+    raised: c(0xFAF5F7),
+    lift: c(0xE8DCE2),
+    well: c(0xEEE6EA),
+    t1: c(0x22171D),
+    t2: c(0x5A4B53),
+    t3: c(0x695A62),
+};
+
+/// Light Ember.
+pub const LIGHT_EMBER: Layers = Layers {
+    void: c(0xF4EEEB),
+    surface: c(0xFEFDFD),
+    raised: c(0xF9F6F4),
+    lift: c(0xE7DDD8),
+    well: c(0xEEE7E3),
+    t1: c(0x221814),
+    t2: c(0x594D47),
+    t3: c(0x695C55),
+};
+
+/// The Light layers of a tone: the main palette, Navy and Warm keep their temperature, the others
+/// are neutral.
 pub const fn light_layers(b: Black) -> Layers {
     match b {
         Black::Navy => LIGHT_NAVY,
         Black::Warm => LIGHT_WARM,
+        Black::Tide => LIGHT_TIDE,
+        Black::Moss => LIGHT_MOSS,
+        Black::Dusk => LIGHT_DUSK,
+        Black::Ember => LIGHT_EMBER,
         _ => LIGHT,
     }
 }
@@ -688,9 +826,9 @@ pub fn theme_for(black: Black, accent: Color, light: bool) -> Theme {
     }
 }
 
-/// Nero, the default theme: the default (Graphite) greys and the default accent.
+/// Nero, the default theme: the default tone (Tide) and the default accent.
 pub fn nero() -> Theme {
-    theme(Black::Graphite, DEFAULT_ACCENT.color)
+    theme(Black::Tide, DEFAULT_ACCENT.color)
 }
 
 /// The theme is one of the Nero themes (its extra tokens apply).
@@ -706,9 +844,9 @@ mod tests {
     fn text_contrast_in_every_temperature() {
         for b in Black::ALL {
             let l = layers(b);
-            // Graphite (Quiet) keeps the prototype's quieter muted text: AA rather than AAA.
-            let t2_min = if b == Black::Graphite { 5.5 } else { 7.0 };
-            let t3_min = if b == Black::Graphite { 4.5 } else { 4.7 };
+            // The carded tones have lighter layers and quieter muted text: AA rather than AAA.
+            let t2_min = if b.carded() { 5.5 } else { 7.0 };
+            let t3_min = if b.carded() { 4.5 } else { 4.7 };
             for (n, bg) in [("void", l.void), ("surface", l.surface), ("raised", l.raised), ("lift", l.lift)] {
                 assert!(l.t1.contrast_ratio(bg) >= 12.0, "{b:?} t1 on {n}");
                 assert!(l.t2.contrast_ratio(bg) >= t2_min, "{b:?} t2 on {n}");
@@ -718,9 +856,8 @@ mod tests {
     }
 
     #[test]
-    fn graphite_is_the_quiet_default() {
+    fn graphite_keeps_the_quiet_greys() {
         let l = layers(Black::Graphite);
-        assert_eq!(Black::default(), Black::Graphite);
         assert_eq!((l.void, l.surface, l.raised, l.lift), (c(0x131313), c(0x1C1C1C), c(0x232323), c(0x2A2A2A)));
         // Pages lighter than the frame (not framed like Navy).
         assert!(!Black::Graphite.framed());
@@ -729,7 +866,7 @@ mod tests {
         assert!(l.t3.contrast_ratio(l.lift) >= 4.5);
         assert!(l.t2.contrast_ratio(l.lift) > l.t3.contrast_ratio(l.lift) + 1.0);
         assert!(l.t1.contrast_ratio(l.lift) >= 12.0);
-        assert_eq!(nero().palette.window_bg, c(0x131313));
+        assert_eq!(nero().palette.window_bg, layers(Black::default()).void);
     }
 
     #[test]
@@ -768,7 +905,7 @@ mod tests {
                 // The screen (our pages) is darker than the frame, the well sits between.
                 assert!(y(l.surface) <= y(l.well) && y(l.well) < y(l.void), "{b:?}");
                 assert!(y(l.void) < y(l.raised) && y(l.raised) < y(l.lift), "{b:?}");
-            } else if b == Black::Graphite {
+            } else if b.carded() {
                 // The page card is lighter than the frame; the well sits between it and raised.
                 assert!(y(l.void) < y(l.surface) && y(l.surface) < y(l.well) && y(l.well) < y(l.raised), "{b:?}");
                 assert!(y(l.raised) < y(l.lift), "{b:?}");
@@ -825,7 +962,8 @@ mod tests {
         let hz = k.sqrt() / (2.0 * std::f32::consts::PI);
         assert!((hz - 4.56).abs() < 0.05, "{hz}");
         assert_eq!((motion::HOVER, motion::TAB_IN, motion::SIDEBAR), (140, 200, 340));
-        assert!(motion::THEME <= 250 && ntp::FAVS_DELAY + 6 * ntp::FAV_STAGGER + ntp::RISE <= 320);
+        assert_eq!((motion::THEME, motion::WALLPAPER), (320, 520));
+        const { assert!(ntp::FAVS_DELAY + 6 * ntp::FAV_STAGGER + ntp::RISE <= 320) };
         assert!(motion::GLIDE.apply(0.5) > 0.8, "glide front-loads its travel");
         assert!(motion::EXIT.apply(0.5) < 0.5);
     }

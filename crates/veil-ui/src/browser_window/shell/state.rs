@@ -85,6 +85,19 @@ pub(crate) struct NtpState {
     /// The tab whose page entrance plays (or played) and when it started; cleared when another
     /// kind of page shows, so coming back plays it again.
     pub entrance: Option<(veil_core::tabs::TabId, std::time::Instant)>,
+    /// The newest tab whose new tab page has been on screen: a later one is a new tab, which
+    /// may bring another online photograph (D-045).
+    pub greeted: Option<veil_core::tabs::TabId>,
+    /// The page of this size is being prepared for the next online photograph.
+    pub preparing: bool,
+    /// The panel shows every online photograph, and how far the list is unfolded.
+    pub all_photos: bool,
+    pub photos_shown: usize,
+    /// When the background shown now appeared, and the one it replaces while they cross.
+    pub wall_at: Option<std::time::Instant>,
+    pub wall_from: Option<super::NtpBg>,
+    /// A background is being made for this window.
+    pub making: bool,
     /// The clock style drawn last, and while a change plays, the style it left and when.
     pub clock: Option<veil_core::settings::ClockStyle>,
     pub clock_change: Option<(veil_core::settings::ClockStyle, std::time::Instant)>,

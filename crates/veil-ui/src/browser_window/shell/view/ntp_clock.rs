@@ -1,10 +1,9 @@
 //! The new tab page's clock in its five styles (Nero, prototype `#clock`).
 //!
-//! GPUI paints text in one solid colour, so the Grotesk clock's vertical gradient is the same
-//! text drawn in `BANDS` clipped horizontal bands, each in its band's colour (P1's spike,
-//! docs/DESIGN_SYSTEM.md §11), and the Stacked clock's outlined minutes are the minutes drawn
-//! eight times around their place in the outline colour with the page colour on top. The wipe
-//! that reveals a clock (entrance, style change) clips it from the left; the accent capsule
+//! GPUI paints text in one solid colour: the Stacked clock's outlined minutes are the minutes
+//! drawn eight times around their place in the outline colour with the page colour on top. The
+//! big clocks carry no AM / PM: beside the digits it would push them off the page's middle. The
+//! wipe that reveals a clock (entrance, style change) clips it from the left; the accent capsule
 //! under it is "the bar" sweeping across.
 
 use gpui::{Div, FontWeight, Hsla, ParentElement, SharedString, Styled, div, prelude::FluentBuilder, px, relative};
@@ -14,24 +13,16 @@ use veil_design::nero::typography as ty;
 
 use super::super::tokens::Tokens;
 
-/// Bands of the Grotesk gradient (8 read as a true gradient at 136 px).
-const BANDS: usize = 8;
-/// Where the Grotesk gradient leaves white (prototype `#fff 18%`).
-const GRADIENT_START: f32 = 0.18;
-/// The gradient's end: the text colour mixed 28 % toward this grey (prototype
-/// `color-mix(in srgb, var(--t1) 72%, #55555c)`).
-const GRADIENT_END_GREY: u32 = 0x55555c;
 /// Stacked: outline width and strength (prototype `-webkit-text-stroke: 1.5px`, 55 %).
 const STROKE: f32 = 1.5;
 const STROKE_MIX: f32 = 0.55;
 
 /// Colours of the clock on this page: the text, the page behind it (the Stacked minutes'
-/// fill) and whether the page is light (no white gradient on a light page).
+/// fill).
 #[derive(Clone, Copy)]
 pub(super) struct Ink {
     pub fg: Hsla,
     pub page: Hsla,
-    pub light: bool,
 }
 
 /// Font, size and line height of a style's big clock.
@@ -60,17 +51,6 @@ fn line(style: ClockStyle, text: SharedString, color: Hsla) -> Div {
         .child(text)
 }
 
-/// The colour of Grotesk band `i`.
-fn band_colour(i: usize, ink: Ink) -> Hsla {
-    let end = Tokens::mix(ink.fg, gpui::rgb(GRADIENT_END_GREY).into(), 0.28);
-    if ink.light {
-        return ink.fg;
-    }
-    let y = (i as f32 + 0.5) / BANDS as f32;
-    let t = ((y - GRADIENT_START) / (1.0 - GRADIENT_START)).clamp(0.0, 1.0);
-    Tokens::mix(gpui::white(), end, t)
-}
-
 /// The clock's text laid out for `style` (no wipe): the sizing copy when `ghost`.
 fn body(style: ClockStyle, hours: &str, minutes: &str, ink: Ink, ghost: bool) -> Div {
     let clear = gpui::transparent_black();
@@ -89,35 +69,13 @@ fn body(style: ClockStyle, hours: &str, minutes: &str, ink: Ink, ghost: bool) ->
             }
             div().flex().flex_col().h(px(lh * 2.0)).child(hrs).child(m)
         }
-        ClockStyle::Grotesk if !ghost && !ink.light => {
-            let text: SharedString = format!("{hours}:{minutes}").into();
-            let (_, _, lh, _, _) = face(style);
-            let bh = lh / BANDS as f32;
-            let mut d = div().relative().child(line(style, text.clone(), clear));
-            for i in 0..BANDS {
-                let top = i as f32 * bh;
-                d = d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .top(px(top))
-                        .h(px(bh))
-                        .overflow_hidden()
-                        .child(line(style, text.clone(), band_colour(i, ink)).absolute().left_0().top(px(-top))),
-                );
-            }
-            d
-        }
         _ => line(style, format!("{hours}:{minutes}").into(), if ghost { clear } else { ink.fg }),
     }
 }
 
 /// The big clock of `style`, revealed from the left up to `wipe` (0..1), with "the bar"
-/// sweeping under it while `sweep` is `Some((x, alpha))` (x: 0..1 across). `suffix`: "AM"/"PM".
-#[allow(clippy::too_many_arguments)]
-pub(super) fn big(style: ClockStyle, hours: &str, minutes: &str, suffix: Option<&str>, ink: Ink, wipe: f32, sweep: Option<(f32, f32)>, t: &Tokens) -> Div {
-    let mut face_row = div().relative().flex().items_baseline().gap(px(10.0));
+/// sweeping under it while `sweep` is `Some((x, alpha))` (x: 0..1 across).
+pub(super) fn big(style: ClockStyle, hours: &str, minutes: &str, ink: Ink, wipe: f32, sweep: Option<(f32, f32)>, t: &Tokens) -> Div {
     let digits = if wipe >= 0.999 {
         body(style, hours, minutes, ink, false)
     } else {
@@ -141,18 +99,7 @@ pub(super) fn big(style: ClockStyle, hours: &str, minutes: &str, suffix: Option<
         }
         d
     };
-    face_row = face_row.child(digits);
-    if let Some(s) = suffix {
-        face_row = face_row.child(
-            div()
-                .font_family(ty::UI_FONT)
-                .text_size(px(k::SUFFIX))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(ink.fg.opacity(0.7 * wipe.clamp(0.0, 1.0)))
-                .child(SharedString::from(s.to_owned())),
-        );
-    }
-    let mut wrap = div().relative().flex().flex_col().items_center().child(face_row);
+    let mut wrap = div().relative().flex().flex_col().items_center().child(digits);
     if let Some((x, alpha)) = sweep
         && alpha > 0.001
     {
@@ -202,25 +149,5 @@ pub(super) fn sample(style: ClockStyle, color: Hsla) -> Div {
         ClockStyle::Minimal => d.font_family(ty::UI_FONT).text_size(px(k::PANEL_CLOCK_MINI)).child("14:32"),
         // No clock: an empty line of the same height.
         ClockStyle::None => d.h(px(k::PANEL_CLOCK)),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn grotesk_gradient_runs_from_white_down() {
-        let ink = Ink { fg: gpui::white(), page: gpui::black(), light: false };
-        let first = band_colour(0, ink);
-        let last = band_colour(BANDS - 1, ink);
-        assert!((first.l - 1.0).abs() < 0.01, "top band is white");
-        assert!(last.l < first.l - 0.1, "bottom band is darker");
-        for i in 1..BANDS {
-            assert!(band_colour(i, ink).l <= band_colour(i - 1, ink).l + 1e-4);
-        }
-        // A light page keeps the plain text colour.
-        let light = Ink { fg: gpui::black(), page: gpui::white(), light: true };
-        assert_eq!(band_colour(3, light), gpui::black());
     }
 }

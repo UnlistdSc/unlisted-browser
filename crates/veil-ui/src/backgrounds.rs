@@ -3,10 +3,12 @@
 //! Five generated styles, drawn on this computer from the theme's page colour and accent (no
 //! image is downloaded): Aurora (soft colour fields), Waves (silk lines), Contours (a
 //! topographic map), Eclipse (a planet's lit rim under stars) and Rings. "Daily" shows a
-//! different one each day. The user's own picture is read from where it is and never leaves the
-//! computer. Images are made off the UI thread and kept in a small cache (the last two page
-//! images, a few thumbnails); the page shows its plain colour until one is ready. The soft
-//! styles are made at half size and stretched by the GPU (`Style::half_size`).
+//! different one each day. The scenes' photographs are bundled (`scene_photos`); the online ones
+//! (`online_photos`, D-045) are files in the profile, shown like the user's own picture. The user's
+//! own picture is read from where it is and never leaves the computer. Images are made off the
+//! UI thread and kept in a small cache (the last two page images, a few thumbnails); the page
+//! shows its plain colour until one is ready. The soft styles are made at half size
+//! and stretched by the GPU (`Style::half_size`).
 
 mod nero;
 use nero::{ambient_wall, contour_wall, dune_wall, eclipse_wall, nero_wall, silk_wall};
@@ -87,7 +89,38 @@ pub(crate) fn daily() -> Style {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Source {
     Generated(Style),
+    /// A bundled photograph, by its scene's id.
+    Photo(&'static str),
+    /// The small copy of an online photograph (`veil_core::photos`), for the pickers.
+    Small(&'static str),
     Picture(PathBuf),
+}
+
+impl Source {
+    /// A photograph: its own colours whatever the theme, and text on it chosen from what it shows.
+    pub(crate) fn photographic(&self) -> bool {
+        matches!(self, Source::Photo(_) | Source::Small(_) | Source::Picture(_))
+    }
+}
+
+/// Today's bundled photograph for a window in `mode`.
+pub(crate) fn photo_of_day(mode: veil_core::settings::NeroMode) -> &'static veil_core::scenes::Scene {
+    let (_, day, month) = crate::platform::local_date();
+    veil_core::scenes::of_day(month * 31 + day, mode)
+}
+
+/// What the new tab page of these settings shows behind its content.
+pub(crate) fn source_of(s: &veil_core::settings::Settings) -> Option<Source> {
+    match s.new_tab.background {
+        NtpBackground::Photo => Some(Source::Photo(veil_core::scenes::by_id(&s.new_tab.photo).unwrap_or(&veil_core::scenes::DEFAULT).id)),
+        NtpBackground::PhotoDaily => Some(Source::Photo(photo_of_day(s.nero.mode).id)),
+        // Until the first one is here, and when its file cannot be read: a bundled one.
+        NtpBackground::Online => Some(match crate::online_photos::current_file() {
+            Some(file) => Source::Picture(file),
+            None => Source::Photo(photo_of_day(s.nero.mode).id),
+        }),
+        other => source(other, &s.new_tab.custom_background),
+    }
 }
 
 /// What the setting shows; `None` = the plain page colour. A custom choice without a file
@@ -96,6 +129,7 @@ pub(crate) fn source(bg: NtpBackground, custom: &str) -> Option<Source> {
     let style = match bg {
         // Plain colours and gradients are painted directly (no image).
         NtpBackground::None | NtpBackground::Color | NtpBackground::Gradient => return None,
+        NtpBackground::Photo | NtpBackground::PhotoDaily | NtpBackground::Online => return Some(Source::Photo(veil_core::scenes::DEFAULT.id)),
         NtpBackground::Daily => daily(),
         NtpBackground::Aurora => Style::Aurora,
         NtpBackground::Waves => Style::Waves,
@@ -124,10 +158,23 @@ pub(crate) struct Spec {
     pub h: u32,
     /// A settings thumbnail: kept apart from the page images, always at full size.
     pub thumb: bool,
+    /// A photograph left as it was taken, without the shade for the new tab page's text.
+    pub plain: bool,
 }
 
 /// Width of the settings thumbnails' images.
 const THUMB_WIDTH: u32 = 192;
+
+/// Widest page photograph made: the bundled ones are no larger.
+const PHOTO_MAX: u32 = 3840;
+
+/// Physical pixels per DIP (x 1000) of the window drawn last.
+static SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1000);
+
+/// Remembers the scale factor, so tiles are made at the pixels they cover.
+pub(crate) fn note_scale(sf: f32) {
+    SCALE.store((sf.clamp(0.5, 8.0) * 1000.0).round() as u32, std::sync::atomic::Ordering::Relaxed);
+}
 
 impl Spec {
     /// A page background. `aspect` (width / height of the page) is bucketed so a resize does not
@@ -136,7 +183,29 @@ impl Spec {
         let b = gpui::Rgba::from(bg);
         let aspect = ((aspect.clamp(0.5, 4.0) * 20.0).round() / 20.0).max(0.5);
         let h = ((width as f32 / aspect).round() as u32).max(1);
-        Spec { source, bg: [b.r, b.g, b.b], hue: accent.h, dark, w: width, h, thumb: false }
+        if source.photographic() {
+            // One image whatever the theme.
+            return Spec { source, bg: [0.0; 3], hue: 0.0, dark: true, w: width, h, thumb: false, plain: false };
+        }
+        Spec { source, bg: [b.r, b.g, b.b], hue: accent.h, dark, w: width, h, thumb: false, plain: false }
+    }
+
+    /// A photograph at exactly `w` x `h` physical pixels: painted one to one it loses nothing.
+    pub(crate) fn photo(source: Source, w: u32, h: u32) -> Self {
+        let k = (PHOTO_MAX as f32 / w.max(1) as f32).min(1.0);
+        let fit = |v: u32| ((v as f32 * k).round() as u32).max(1);
+        Spec { source, bg: [0.0; 3], hue: 0.0, dark: true, w: fit(w), h: fit(h), thumb: false, plain: false }
+    }
+
+    /// A photograph's tile of `w` x `h` DIP, at the pixels it covers on this screen.
+    pub(crate) fn tile(source: Source, w: f32, h: f32) -> Self {
+        let sf = SCALE.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0;
+        Spec { thumb: true, ..Spec::photo(source, (w * sf).round() as u32, (h * sf).round() as u32) }
+    }
+
+    /// The same picture as it was taken, for a page that does not write over its middle.
+    pub(crate) fn plain(self) -> Self {
+        Spec { plain: true, ..self }
     }
 
     /// A settings thumbnail (Customize dialog, Settings > New tab).
@@ -162,7 +231,7 @@ impl Spec {
     /// The same background in the same colours, at any size: what may stand in, stretched,
     /// while another size is made.
     pub(crate) fn same_look(&self, other: &Spec) -> bool {
-        self.source == other.source && self.bg == other.bg && self.hue == other.hue && self.dark == other.dark && self.thumb == other.thumb
+        self.source == other.source && self.bg == other.bg && self.hue == other.hue && self.dark == other.dark && self.thumb == other.thumb && self.plain == other.plain
     }
 
     fn key(&self) -> u64 {
@@ -173,7 +242,7 @@ impl Spec {
             ((v * 255.0).round() as u32).hash(&mut s);
         }
         ((self.hue * 1000.0).round() as u32).hash(&mut s);
-        (self.dark, self.w, self.h, self.thumb).hash(&mut s);
+        (self.dark, self.w, self.h, self.thumb, self.plain).hash(&mut s);
         s.finish()
     }
 }
@@ -231,9 +300,10 @@ impl Cache {
 
 /// Page images kept.
 const PAGES_MAX: usize = 2;
-/// Thumbnails kept: the Customize dialog's and the settings page's six, with room to spare
-/// (more than are ever on screen at once, or `thumbnail` would make them again every frame).
-const THUMBS_MAX: usize = 16;
+/// Thumbnails kept: the scenes, the drawn styles, the daily one and the whole online
+/// collection unfolded, with room to spare (more than are ever on screen at once, or
+/// `thumbnail` would make them again every frame). Each is made only once it is shown.
+const THUMBS_MAX: usize = 900;
 
 fn cache() -> &'static Mutex<Cache> {
     static C: OnceLock<Mutex<Cache>> = OnceLock::new();
@@ -244,6 +314,20 @@ fn cache() -> &'static Mutex<Cache> {
 pub(crate) fn cached(spec: &Spec) -> Option<Arc<RenderImage>> {
     let key = spec.key();
     cache().lock().ok()?.pool(spec).get(key)
+}
+
+/// Page photographs made so far -> whether text on them is dark (`make_room_for_text`).
+fn inks() -> &'static Mutex<Lru<bool>> {
+    static I: OnceLock<Mutex<Lru<bool>>> = OnceLock::new();
+    I.get_or_init(|| Mutex::new(Lru::new(64)))
+}
+
+/// Whether text on this (finished) photograph is dark; `None` for drawn backgrounds.
+pub(crate) fn dark_ink(spec: &Spec) -> Option<bool> {
+    if !spec.source.photographic() {
+        return None;
+    }
+    Some(inks().lock().ok().and_then(|mut i| i.get(spec.key())).unwrap_or(false))
 }
 
 /// The picture could not be read (missing file, not an image).
@@ -268,11 +352,19 @@ pub(crate) fn make(spec: &Spec) -> Option<Arc<RenderImage>> {
     let (w, h) = spec.pixel_size();
     let bgra = match &spec.source {
         Source::Generated(style) => Some(to_bgra(&pixels(*style, spec.bg, spec.hue, spec.dark, w, h))),
-        Source::Picture(path) => picture(path, w, h).map(|mut px| {
-            clock_veil_bgra(&mut px, spec.bg, w, h, 0.75);
-            px
-        }),
+        Source::Photo(id) => crate::scene_photos::jpeg(id, spec.thumb).and_then(|bytes| cover(bytes, w, h)),
+        Source::Small(id) => crate::online_photos::thumb(id).and_then(|bytes| cover(bytes, w, h)),
+        Source::Picture(path) => picture(path, w, h),
     };
+    let bgra = bgra.map(|mut px| {
+        if spec.source.photographic() && !spec.thumb && !spec.plain {
+            let dark_ink = make_room_for_text(&mut px, w, h);
+            if let Ok(mut inks) = inks().lock() {
+                inks.put(key, dark_ink);
+            }
+        }
+        px
+    });
     let img = bgra.map(|data| {
         let buf = image::RgbaImage::from_raw(w, h, data).expect("buffer matches its size");
         Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(buf)]))
@@ -311,7 +403,7 @@ const PICTURE_MAX: u64 = 40 * 1024 * 1024;
 const PICTURE_MAX_PIXELS: u64 = 100_000_000;
 /// The longest side kept in the profile's copy; bigger pictures are scaled down on import, so
 /// every later decode is cheap and no window needs more.
-const IMPORT_MAX_SIDE: u32 = 2560;
+const IMPORT_MAX_SIDE: u32 = 3840;
 
 /// Why a picture could not become the wallpaper.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -367,9 +459,9 @@ pub(crate) fn import_picture(src: &std::path::Path, dir: &std::path::Path, old: 
     }
     let (data, ext) = if iw.max(ih) > IMPORT_MAX_SIDE {
         let img = image::load_from_memory(&bytes).map_err(|_| ImportError::Corrupt)?;
-        let small = img.resize(IMPORT_MAX_SIDE, IMPORT_MAX_SIDE, image::imageops::FilterType::Triangle).to_rgb8();
+        let small = img.resize(IMPORT_MAX_SIDE, IMPORT_MAX_SIDE, image::imageops::FilterType::Lanczos3).to_rgb8();
         let mut out = Vec::new();
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90).encode_image(&small).map_err(|_| ImportError::Corrupt)?;
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 93).encode_image(&small).map_err(|_| ImportError::Corrupt)?;
         (out, "jpg")
     } else {
         image::load_from_memory(&bytes).map_err(|_| ImportError::Corrupt)?;
@@ -443,27 +535,28 @@ fn picture(path: &std::path::Path, w: u32, h: u32) -> Option<Vec<u8>> {
     if !is_picture(path) || std::fs::metadata(path).ok()?.len() > PICTURE_MAX {
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
+    cover(&std::fs::read(path).ok()?, w, h)
+}
+
+/// An encoded picture, centre-cropped to `w` x `h` and scaled, as BGRA.
+fn cover(bytes: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
     // Never decode a picture that would take more than ~400 MB.
-    let (pw, ph) = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().ok()?.into_dimensions().ok()?;
+    let (pw, ph) = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?.into_dimensions().ok()?;
     if u64::from(pw) * u64::from(ph) > PICTURE_MAX_PIXELS {
         return None;
     }
-    let img = image::load_from_memory(&bytes).ok()?.to_rgba8();
+    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (iw, ih) = img.dimensions();
     if iw == 0 || ih == 0 {
         return None;
     }
-    // Cover: the largest centred crop with the target's aspect.
-    let target = w as f32 / h as f32;
-    let (cw, ch) = if iw as f32 / ih as f32 > target {
-        (((ih as f32 * target).round() as u32).clamp(1, iw), ih)
-    } else {
-        (iw, ((iw as f32 / target).round() as u32).clamp(1, ih))
-    };
-    let crop = image::imageops::crop_imm(&img, (iw - cw) / 2, (ih - ch) / 2, cw, ch).to_image();
-    let scaled = image::imageops::resize(&crop, w, h, image::imageops::FilterType::Triangle);
-    let mut out = scaled.into_raw();
+    // Lanczos over the largest centred crop with the target's shape: fine detail stays sharp.
+    use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer, images::{Image, ImageRef}};
+    let src = ImageRef::new(iw, ih, img.as_raw(), PixelType::U8x4).ok()?;
+    let mut dst = Image::new(w, h, PixelType::U8x4);
+    let opts = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3)).fit_into_destination(None).use_alpha(false);
+    Resizer::new().resize(&src, &mut dst, &opts).ok()?;
+    let mut out = dst.into_vec();
     for px in out.as_chunks_mut::<4>().0 {
         px.swap(0, 2);
     }
@@ -483,23 +576,101 @@ fn clock_veil(x: f32, y: f32, aspect: f32) -> f32 {
     (-(sx * sx + sy * sy)).exp()
 }
 
-/// The clock veil over a picture (BGRA bytes).
-fn clock_veil_bgra(px: &mut [u8], bg: [f32; 3], w: u32, h: u32, strength: f32) {
-    let aspect = w as f32 / h as f32;
-    let target = [bg[2] * 255.0, bg[1] * 255.0, bg[0] * 255.0];
-    for yi in 0..h {
-        for xi in 0..w {
-            let k = strength * clock_veil(xi as f32 / h as f32, yi as f32 / h as f32, aspect);
-            if k < 0.004 {
+/// Photographs brighter than this in the middle take dark text instead of being darkened.
+const DARK_INK_FROM: f32 = 0.42;
+/// Most a part of a photograph is darkened or lightened.
+const SHADE_MAX: f32 = 0.6;
+
+/// Part of the page that carries text, as an oval in page heights around the middle column, with
+/// the brightest background white text reads on there and the darkest for dark text.
+struct TextArea {
+    y: f32,
+    rx: f32,
+    ry: f32,
+    white_max: f32,
+    dark_min: f32,
+}
+
+/// The clock: large figures, 3:1 is enough (WCAG 1.4.3).
+const CLOCK_AREA: TextArea = TextArea { y: 0.30, rx: 0.36, ry: 0.13, white_max: 0.28, dark_min: 0.24 };
+/// The date and the names under the favourites: 16 px and smaller, 4.5:1.
+const SMALL_AREA: TextArea = TextArea { y: 0.57, rx: 0.40, ry: 0.21, white_max: 0.18, dark_min: 0.30 };
+
+impl TextArea {
+    /// Distance (squared) from the middle of the area, 1 at its edge.
+    fn dist(&self, xi: u32, yi: u32, w: u32, h: u32) -> f32 {
+        let (x, y) = (xi as f32 / h as f32, yi as f32 / h as f32);
+        let (sx, sy) = ((x - w as f32 / h as f32 * 0.5) / self.rx, (y - self.y) / self.ry);
+        sx * sx + sy * sy
+    }
+
+    /// The luminances found in the area, sorted.
+    fn luminances(&self, px: &[u8], w: u32, h: u32) -> Vec<f32> {
+        let step = (w / 96).max(1) as usize;
+        let mut lum = Vec::new();
+        for yi in (0..h).step_by(step) {
+            for xi in (0..w).step_by(step) {
+                if self.dist(xi, yi, w, h) <= 1.0 {
+                    let i = ((yi * w + xi) * 4) as usize;
+                    lum.push(crate::accent::luminance([2, 1, 0].map(|c| f32::from(px[i + c]) / 255.0)));
+                }
+            }
+        }
+        lum.sort_by(f32::total_cmp);
+        lum
+    }
+}
+
+/// Makes the parts of a photograph (BGRA) that carry text quiet enough for it: measures how
+/// bright each is, then darkens it (or lightens it, for dark text) by just what is missing, as
+/// a soft oval that reads as the photograph's own light. One that is dark enough already is left
+/// as it was taken. Returns whether text on it is dark.
+fn make_room_for_text(px: &mut [u8], w: u32, h: u32) -> bool {
+    let whole = TextArea { y: 0.45, rx: 0.62, ry: 0.36, ..SMALL_AREA }.luminances(px, w, h);
+    let dark_ink = whole.get(whole.len() / 2).is_some_and(|m| *m > DARK_INK_FROM);
+    // How much black (white) brings the bright (dark) end to the limit, in gamma space.
+    let gamma = |y: f32| y.max(0.0).powf(1.0 / 2.2);
+    let target = if dark_ink { 255.0 } else { 0.0 };
+    for area in [CLOCK_AREA, SMALL_AREA] {
+        let lum = area.luminances(px, w, h);
+        if lum.is_empty() {
+            continue;
+        }
+        let at = |q: f32| lum[((lum.len() - 1) as f32 * q) as usize];
+        let strength = if dark_ink {
+            let v = gamma(at(0.1));
+            (gamma(area.dark_min) - v) / (1.0 - v).max(0.01)
+        } else {
+            1.0 - gamma(area.white_max) / gamma(at(0.9)).max(0.01)
+        };
+        // The oval has faded a little where the outer text sits.
+        let strength = (strength * 1.25).clamp(0.0, SHADE_MAX);
+        if strength < 0.01 {
+            continue;
+        }
+        // exp(-(x² + y²) / 2) is the product of a column's share and a row's.
+        let fall = |d: f32| (-0.5 * d * d).exp();
+        let columns: Vec<f32> = (0..w).map(|xi| fall((xi as f32 - w as f32 * 0.5) / h as f32 / area.rx)).collect();
+        for (yi, row) in px.chunks_exact_mut(w as usize * 4).enumerate() {
+            let k_row = strength * fall((yi as f32 / h as f32 - area.y) / area.ry);
+            if k_row < 0.004 {
                 continue;
             }
-            let i = ((yi * w + xi) * 4) as usize;
-            for c in 0..3 {
-                let v = f32::from(px[i + c]);
-                px[i + c] = (v + (target[c] - v) * k).round().clamp(0.0, 255.0) as u8;
+            for (xi, (p, column)) in row.as_chunks_mut::<4>().0.iter_mut().zip(&columns).enumerate() {
+                let k = k_row * column;
+                if k < 0.004 {
+                    continue;
+                }
+                // Half a level of noise, so the soft edge never shows as bands.
+                let n = hash(xi as i32, yi as i32, 7) - 0.5;
+                for c in &mut p[..3] {
+                    let v = f32::from(*c);
+                    *c = (v + (target - v) * k + n).round().clamp(0.0, 255.0) as u8;
+                }
             }
         }
     }
+    dark_ink
 }
 
 fn to_bgra(px: &[[f32; 3]]) -> Vec<u8> {
@@ -831,7 +1002,57 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "timing, run by hand"]
+    fn time_a_scene() {
+        let bytes = crate::scene_photos::jpeg("canyon", false).unwrap();
+        for w in [1280, 1920, 2560, 3840] {
+            let t = std::time::Instant::now();
+            let mut px = cover(bytes, w, w * 10 / 17).unwrap();
+            let a = t.elapsed();
+            make_room_for_text(&mut px, w, w * 10 / 17);
+            println!("{w}: decode and crop {a:?}, all {:?}", t.elapsed());
+        }
+    }
+
+    #[test]
+    fn photographs_make_room_for_text() {
+        let solid = |v: u8| [v, v, v, 255].repeat(160 * 100);
+        let middle = |px: &[u8]| {
+            let i = (57 * 160 + 80) * 4;
+            crate::accent::luminance([2, 1, 0].map(|c| f32::from(px[i + c]) / 255.0))
+        };
+        // Dark already: untouched, white text.
+        let mut night = solid(40);
+        assert!(!make_room_for_text(&mut night, 160, 100));
+        assert_eq!(night, solid(40));
+        // Mid grey is darkened until white reads on it, and only in the middle.
+        let mut mid = solid(150);
+        assert!(!make_room_for_text(&mut mid, 160, 100));
+        assert!(1.05 / (middle(&mid) + 0.05) >= 4.5, "{}", middle(&mid));
+        assert!(mid[0] > 125, "the corner stays: {}", mid[0]);
+        // A snow field takes dark text.
+        let mut snow = solid(235);
+        assert!(make_room_for_text(&mut snow, 160, 100));
+    }
+
+    #[test]
+    fn text_reads_on_every_scene() {
+        for s in veil_core::scenes::SCENES {
+            let spec = Spec::new(Source::Photo(s.id), gpui::black(), gpui::white(), true, 1.7, 640);
+            assert!(make(&spec).is_some(), "{}", s.id);
+            let dark = dark_ink(&spec).unwrap();
+            assert_eq!(dark, s.mode == veil_core::settings::NeroMode::Light, "{}: light scenes take dark text, dark ones white", s.id);
+        }
+    }
+
+    #[test]
     fn sources_and_specs() {
+        let mut st = veil_core::settings::Settings::default();
+        assert_eq!(source_of(&st), Some(Source::Photo("ridge")));
+        st.new_tab.background = NtpBackground::PhotoDaily;
+        assert!(matches!(source_of(&st), Some(Source::Photo(_))));
+        st.new_tab.background = NtpBackground::Waves;
+        assert_eq!(source_of(&st), Some(Source::Generated(Style::Waves)));
         assert_eq!(source(NtpBackground::None, ""), None);
         assert_eq!(source(NtpBackground::Waves, ""), Some(Source::Generated(Style::Waves)));
         assert!(matches!(source(NtpBackground::Custom, ""), Some(Source::Generated(_))));
@@ -968,7 +1189,7 @@ mod tests {
         let tmp = scratch("limits");
         let profile = tmp.join("Wallpapers");
         let big = tmp.join("big.png");
-        image::RgbaImage::from_fn(3200, 100, |x, _| image::Rgba([(x % 256) as u8, 0, 0, 255])).save(&big).unwrap();
+        image::RgbaImage::from_fn(4800, 100, |x, _| image::Rgba([(x % 256) as u8, 0, 0, 255])).save(&big).unwrap();
         let out = import_picture(&big, &profile, "").unwrap();
         assert_eq!(out.extension().and_then(|e| e.to_str()), Some("jpg"));
         let (w, h) = image::image_dimensions(&out).unwrap();

@@ -1681,7 +1681,7 @@ impl SettingsView {
         self.select_row(
             "new-tab-style",
             "New tab page",
-            Some("Home: the time, a search field, your Essentials and most visited sites, and what was blocked this session."),
+            Some("Home shows the time, a search field and your favourite sites over a background. Empty shows nothing."),
             opts,
             p,
             cx,
@@ -1693,110 +1693,29 @@ impl SettingsView {
     fn item_new_tab_background(&mut self, st: &Settings, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
         use crate::backgrounds::{self as bg, Source, Spec};
         use veil_core::settings::{NewTabStyle, NtpBackground};
-        const W: f32 = 144.0;
-        const H: f32 = 90.0;
+        use super::nero_look::{online_card, photo_tile, plain_tile, scene_tiles};
+        const W: f32 = 150.0;
+        const H: f32 = 96.0;
         let enabled = st.new_tab.style == NewTabStyle::Home;
         let cur = if st.new_tab.show_background { st.new_tab.background } else { NtpBackground::None };
         let custom = st.new_tab.custom_background.trim().to_owned();
-        let spec = |source: Source| Spec::thumbnail(source, p.surface, p.accent, p.dark, W / H);
-        let thumb = |img: Option<std::sync::Arc<gpui::RenderImage>>| -> AnyElement {
-            match img {
-                Some(img) => gpui::img(gpui::ImageSource::Render(img)).size_full().into_any_element(),
-                None => div().size_full().bg(p.surface).into_any_element(),
-            }
-        };
-        let tile = |key: &'static str, selected: bool, body: AnyElement, label: SharedString, act: Act| {
-            let el = div()
-                .id(key)
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(
-                    div()
-                        .w(px(W + 4.))
-                        .h(px(H + 4.))
-                        .p(px(2.))
-                        .rounded(px(veil_design::radius::PANEL))
-                        .border_2()
-                        .border_color(if selected { p.accent } else { transparent_black() })
-                        .child(
-                            div()
-                                .size_full()
-                                .overflow_hidden()
-                                .rounded(px(veil_design::radius::CONTROL))
-                                .border_1()
-                                .border_color(p.border)
-                                .child(body),
-                        ),
-                )
-                .child(
-                    div()
-                        .px(px(4.))
-                        .text_size(px(12.))
-                        .font_weight(if selected { FontWeight::MEDIUM } else { FontWeight::NORMAL })
-                        .text_color(if selected { p.text } else { p.text2 })
-                        .child(label),
-                );
-            interactive(el, enabled, p, act)
-        };
-
-        let today = bg::daily();
-        let mut tiles: Vec<AnyElement> = Vec::new();
-        tiles.push(
-            tile(
-                "ntp-bg-daily",
-                cur == NtpBackground::Daily,
-                thumb(bg::thumbnail(&spec(Source::Generated(today)))),
-                format!("Daily · {} today", today.label()).into(),
-                set(|s| { s.new_tab.show_background = true; s.new_tab.background = NtpBackground::Daily; }),
-            )
-            .into_any_element(),
-        );
-        for (i, style) in bg::STYLES.into_iter().enumerate() {
-            const KEYS: [&str; 5] = ["ntp-bg-aurora", "ntp-bg-waves", "ntp-bg-contours", "ntp-bg-eclipse", "ntp-bg-rings"];
-            let value = style.setting();
-            tiles.push(
-                tile(
-                    KEYS[i],
-                    cur == value,
-                    thumb(bg::thumbnail(&spec(Source::Generated(style)))),
-                    style.label().into(),
-                    set(move |s| { s.new_tab.show_background = true; s.new_tab.background = value; }),
-                )
-                .into_any_element(),
-            );
-        }
+        let own = |source: Source| Spec::tile(source, W - 8.0, H - 8.0);
+        let online = cur == NtpBackground::Online;
+        let mut tiles = scene_tiles(st, p, W, H, true);
+        let today = bg::photo_of_day(st.nero.mode);
+        let daily = set(|s| {
+            s.new_tab.show_background = true;
+            s.new_tab.background = NtpBackground::PhotoDaily;
+        });
+        tiles.push(photo_tile("ntp-bg-photo-daily", bg::thumbnail(&own(Source::Photo(today.id))), "Daily photo", true, cur == NtpBackground::PhotoDaily, enabled, W, H, p, daily));
         // The user's picture: made off the UI thread (photos can be large).
         let mut picture_failed = false;
         let picture = if custom.is_empty() {
             None
         } else {
-            let s = spec(Source::Picture(custom.clone().into()));
+            let s = own(Source::Picture(custom.clone().into()));
             picture_failed = bg::failed(&s);
-            if bg::begin(&s) {
-                let job = s.clone();
-                let task = cx.background_executor().spawn(async move { bg::make(&job) });
-                cx.spawn(async move |this, cx| {
-                    let _ = task.await;
-                    let _ = this.update(cx, |_, cx| cx.notify());
-                })
-                .detach();
-            }
-            bg::cached(&s)
-        };
-        let picture_body = match picture {
-            Some(img) => thumb(Some(img)),
-            None => div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(6.))
-                .bg(p.elevated)
-                .child(crate::assets::icon("folder", 20., p.text2))
-                .child(div().text_size(px(12.)).text_color(p.text2).child(if custom.is_empty() { "Choose a picture" } else { "Change picture" }))
-                .into_any_element(),
+            Self::tile_image(s, cx)
         };
         let weak = cx.entity().downgrade();
         let choose: Act = Rc::new(move |_window, cx| {
@@ -1812,17 +1731,12 @@ impl SettingsView {
         } else {
             choose
         };
-        tiles.push(tile("ntp-bg-picture", picture_selected, picture_body, "Your picture".into(), picture_act).into_any_element());
-        tiles.push(
-            tile(
-                "ntp-bg-none",
-                cur == NtpBackground::None,
-                thumb(None),
-                "None".into(),
-                set(|s| { s.new_tab.show_background = true; s.new_tab.background = NtpBackground::None; }),
-            )
-            .into_any_element(),
-        );
+        tiles.push(match picture {
+            Some(img) => photo_tile("ntp-bg-picture", Some(img), "Your photo", true, picture_selected, enabled, W, H, p, picture_act),
+            None => plain_tile("ntp-bg-picture", Some("upload"), if picture_failed { "Choose another photo" } else { "Your photo" }, false, enabled, W, H, p, picture_act),
+        });
+        let none = set(|s| s.new_tab.show_background = false);
+        tiles.push(plain_tile("ntp-bg-none", None, "None", cur == NtpBackground::None, enabled, W, H, p, none));
 
         let desc: SharedString = if !enabled {
             "Shown with the Home new tab page.".into()
@@ -1830,10 +1744,16 @@ impl SettingsView {
             "Your picture could not be read (PNG, JPEG or WebP, up to 40 MB), so today's style is shown.".into()
         } else if picture_selected {
             format!("Your picture: {custom}. It is read from there and never leaves this computer. Select it again to change it.").into()
-        } else if matches!(cur, NtpBackground::Color | NtpBackground::Gradient) {
-            "A colour or gradient chosen with Customize on the new tab page. Colours, gradients and the other page options are there.".into()
+        } else if online {
+            format!(
+                "{} photos from Wikimedia Commons, downloaded a few at a time as new tabs open: Wikimedia sees your IP address and which photos are fetched. Topics and how often they change are in Customize on the new tab page.",
+                veil_core::photos::all().len()
+            )
+            .into()
+        } else if let Some(s) = st.scene() {
+            format!("{}, photographed by {} (Unsplash). A scene also sets the tone, the accent and the mode.", s.name, s.author).into()
         } else {
-            "Drawn on this computer in your theme's colours; nothing is downloaded. Your picture stays on this computer.".into()
+            "New photos come from Wikimedia Commons; the others are part of Unlisted and download nothing. More backgrounds, colours and gradients are in Customize on the new tab page.".into()
         };
         div()
             .flex()
@@ -1842,8 +1762,24 @@ impl SettingsView {
             .py(px(8.))
             .child(heading("Background", p))
             .child(div().text_size(px(12.)).text_color(if picture_failed && cur == NtpBackground::Custom { p.danger } else { p.text2 }).child(desc))
-            .child(div().flex().flex_wrap().gap(px(12.)).pt(px(4.)).children(tiles))
+            .child(div().mx(px(-4.)).pt(px(4.)).flex().flex_col().child(online_card(st, enabled, H + 8.0, p)))
+            .child(div().mx(px(-4.)).flex().flex_wrap().gap(px(6.)).children(tiles))
             .into_any_element()
+    }
+
+    /// A picture's tile, made off the UI thread (photographs can be large).
+    fn tile_image(spec: crate::backgrounds::Spec, cx: &mut Context<Self>) -> Option<std::sync::Arc<gpui::RenderImage>> {
+        use crate::backgrounds as bg;
+        if bg::begin(&spec) {
+            let job = spec.clone();
+            let task = cx.background_executor().spawn(async move { bg::make(&job) });
+            cx.spawn(async move |this, cx| {
+                let _ = task.await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+            .detach();
+        }
+        bg::cached(&spec)
     }
 
     fn item_compact_mode(&mut self, st: &Settings, p: &Pal, cx: &mut Context<Self>) -> AnyElement {

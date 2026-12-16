@@ -770,3 +770,45 @@ rebuilt. Nero stays the design language (D-041); its defaults move to the site's
   ping ring (`shell/view/ntp.rs`) and the settings rail's copy of the bar glow (`settings/view.rs`).
 - Settings → Account is the page for D-042; "Get a free address" opens the site's register page in
   a tab only when clicked.
+
+## D-044 — Scenes: one choice sets the whole look (2026-12-16)
+The browser needed a stronger visual side out of the box: a main palette, a set of photographs and
+revised animations.
+- A **scene** (`veil_core::scenes`) is a photograph plus the window tone, the accent and the mode
+  that go with it. Twelve: nine dark, three light. The first, Ridge, is the look of a new profile.
+  Each part can still be changed alone afterwards. Saved looks of existing profiles are kept.
+- **Palette**: four deep tones lead the list, made in OKLCH at the same lightness steps: Tide
+  (default), Moss, Dusk, Ember, each with a light version. Graphite and the older ones stay.
+- **Photographs** are bundled (12 files up to 3840 x 2400, about 16 MB), never downloaded: the new tab page keeps
+  making no connection. Only photographs published on Unsplash before 5 June 2017 are used, because
+  those are CC0; the later Unsplash licence forbids collecting photographs into a similar service, which
+  a wallpaper picker could be argued to be. Sources and dates: `assets/scenes/LICENSE.md`.
+- **Text on photographs**: the image is measured where the clock and the small text sit and darkened
+  (or lightened) there by just what is missing: 3:1 behind the clock, 4.5:1 behind the rest. A test runs
+  every scene. The flat 25 % wash over the user's own photo is gone.
+- The **welcome** is the photograph over the whole page; it moves aside for the choices. Order: look,
+  tabs, import, search and default browser. One main button per step, always at the same place.
+- The generated backgrounds are under "More backgrounds" in Customize; Settings lists the scenes.
+- Review of the first version: the photographs looked soft, the names under the favourites and the
+  page's centring were wrong, the space tile ("P") repeated the profile. Photographs are now
+  resampled with Lanczos (`fast_image_resize`) to the exact pixels they cover; Ridge and Dusk are other,
+  sharper photographs and Cape replaces Above.
+- Design gate: named exception for the black shade under white text on photographs
+  (`nero_look.rs`, `onboarding/view.rs`).
+
+## D-045 — Photographs that change by themselves, from Wikimedia Commons (2026-12-16)
+Twelve photographs become familiar quickly: more choice, and another one without doing anything.
+- **Source**: Unsplash's API rules forbid wallpaper apps that replicate it and Pexels' forbid wallpaper
+  apps; both need a secret key, which a public program cannot keep. Wikimedia Commons needs no key and
+  has free licences. Only CC0 photographs are used (published there from Unsplash before June 2017).
+- **A catalogue picked by hand, not a live search**: searching at run time brought people, insects and
+  telescope pictures among the landscapes, and the search API is often "too busy". The candidates (about
+  1,200) were collected with the API, looked at one by one, and 633 kept, all wider than 3840 px, in nine
+  topics, each with its tone, accent and brightness. The list and 288 x 180 copies are compiled in
+  (4.3 MB); the photographs are downloaded. New ones come with new versions.
+- **Rotation** (`veil_core::photos::Rotation`): four unseen ones are kept ready, the next page image is
+  made ahead, so a new tab opens on it at once. None comes back before all were shown; then the half
+  shown longest ago is fetched again. Past 12 downloads an hour, or offline, the kept copies go round.
+- **Off until chosen** (no unsolicited request), in the welcome, Settings or Customize. A dark window
+  skips the brightest photographs, a light one the darkest. The window follows the photograph's colours
+  unless the user picks their own.
