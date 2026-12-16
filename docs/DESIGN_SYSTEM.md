@@ -30,22 +30,23 @@ Signature elements:
 ### Blacks (five; "Black" setting)
 | Token | Navy (default, D-043) | Neutral | Warm | Cool | OLED | Use |
 |---|---|---|---|---|---|---|
-| `void` | #0F141C | #060607 | #080706 | #05070A | #000000 | window, sidebar, tab strip, toolbar |
-| `surface` | #090C10 | #0C0C0E | #0E0C0B | #0A0D11 | #000000 | our own pages (new tab, settings) |
-| `raised` | #161C26 | #141417 | #171412 | #12161C | #0F0F11 | essentials, controls, option cards |
-| `lift` | #1E2531 | #1B1B1F | #1F1B18 | #191E25 | #18181B | selected tab surface, popovers, palette, menus |
-| `well` | #0A0E14 | #020203 | #030202 | #020304 | #000000 | recessed fields (address, NTP search, segmented track) |
-| `t1` | #E9ECF1 | #F3F3F5 | #F5F1EB | #F0F3F7 | #F3F3F5 | primary text |
-| `t2` | #AAB1BE | #A9A9B2 | #B1AAA1 | #A4ACB7 | #A9A9B2 | idle tab titles, descriptions, icons |
-| `t3` | #8790A0 | #878791 | #8D867C | #828A96 | #878791 | hints, hosts, section labels |
+| `void` | #181E2A | #19191D | #1D1915 | #141A20 | #000000 | window, sidebar, tab strip, toolbar |
+| `surface` | #212834 | #212124 | #25201C | #1C2228 | #000000 | our own pages (new tab, settings) |
+| `raised` | #29303C | #28282C | #2D2824 | #232A2F | #0F0F11 | essentials, controls, option cards |
+| `lift` | #333A46 | #323235 | #36312D | #2D3339 | #18181B | selected tab surface, popovers, palette, menus |
+| `well` | #252C38 | #242428 | #292420 | #1F262B | #000000 | recessed fields (address, NTP search, segmented track) |
+| `t1` | #F7F8FA | #F8F8F9 | #F9F8F8 | #F7F8F9 | #F3F3F5 | primary text |
+| `t2` | #D6D9DF | #D9D9DA | #DBD8D7 | #D6D9DC | #A9A9B2 | idle tab titles, descriptions, icons |
+| `t3` | #A8ABB1 | #AAAAAC | #ADAAA8 | #A8ABAE | #878791 | hints, hosts, section labels |
 | `line` | white 7 % | white 7 % | ← | ← | ← | hairlines |
 | `hi` | white 7.5 % | white 7.5 % | ← | ← | ← | 1 px top highlight of raised surfaces |
 
-Contrast (WCAG): `t2` on `lift` is ≥ 7.3:1. `t3` on `void` is ≥ 5.5:1, on `raised` ≥ 5.0:1 and on `lift`
-≥ 4.7:1 in all four temperatures, after the bump from the first draft (#80808A gave 4.39:1). `t3` is never used on the selected
-surface; the active row uses `t1`.
+Contrast (WCAG), every tone (D-046): `t1` ≥ 7:1 on every layer, `t2` ≥ 5.5:1, `t3` ≥ 4.5:1, the danger
+and success colours ≥ 4.5:1 on the page. Checked by the tests of `nero.rs`.
 
-Navy is "framed" (`Black::framed`): like the site's 10 px frame around its 18 px-radius screen, its pages (`surface`) are darker than the chrome (`void`) around them, and `well` sits between. Rose reads 6.9:1 on the Navy frame and 7.4:1 on its pages, where accent text sits.
+Every tone but OLED draws its pages as a card one step lighter than the frame around it (`Black::carded`), and
+is dark but never near-black: the frame is at OKLCH lightness .216 to .260, about where Chrome's and Firefox's dark themes
+are. Hairlines and hover washes of our own pages are mixed on the page's colour (10 % and 5 % of white).
 
 ### Accents (one at a time; "Accent" setting)
 | Name | Hex | Contrast on `void` | Text on accent |
@@ -282,8 +283,8 @@ reads them through `shell::Tokens`. CSS px of the prototype = DIP.
 
 | Token | Value | Where |
 |---|---|---|
-| Default tone | Graphite: void `#131313`, surface `#1C1C1C`, raised `#232323`, lift `#2A2A2A`, well `#202020`, t1 `#EDEDED`, t2 `#A3A3A3`, t3 `#919191` (t2/t3 lighter than the prototype's for 4.5:1 on lift). Navy, Neutral, Warm, Cool, OLED stay; saved tones are kept | `nero::GRAPHITE`, `BlackVariant::Graphite` |
-| Accents | Unlisted `#80A7EA` (default), Lilac `#B4A0FF`, Sage `#8FBFA0`, Amber `#E8B460`, Coral `#EE8A72`, Rose `#E58BB0`, Pearl `#D9D5CE`, Graphite `#8A8F98`. Each ≥ 4.5:1 on surface and void. Old ids load: lime/mint → Sage, ember → Coral, sky → Unlisted | `nero::ACCENTS`, `AccentPreset` |
+| Default tone | Graphite: void `#1E1E1E`, surface `#282828`, raised `#303030`, lift `#393939`, well `#2C2C2C`, t1 `#F8F8F8`, t2 `#D9D9D9`, t3 `#ABABAB`. Navy, Neutral, Warm, Cool, OLED stay; saved tones are kept | `nero::GRAPHITE`, `BlackVariant::Graphite` |
+| Accents | Unlisted `#80A7EA` (default), Lilac `#B4A0FF`, Sage `#8FBFA0`, Amber `#E8B460`, Coral `#EE8A72`, Rose `#E58BB0`, Pearl `#D9D5CE`, Graphite `#9BA0A9`. Each ≥ 4.5:1 on surface and void. Old ids load: lime/mint → Sage, ember → Coral, sky → Unlisted | `nero::ACCENTS`, `AccentPreset` |
 | Glow | Retired: `[nero] glow` still loads but validation forces it off; no control. No bar glow, no light from above; top lights (`hi`) are transparent and the Customize panel, its segmented knob, favourite tiles and the favourite editor have no top highlight | `NeroSettings::validated`, `Tokens::hi` |
 | Overlays | line 7 %, strong line 12 %, hover 5 %, page edge 7 %, field edge 7 % (hover 12 %), focused field (address and new tab search): a 1 px neutral edge at 22 %, no halo, no glow, no key chip | `nero::overlay::FIELD_FOCUS_EDGE` |
 | Page card | Hairline ring at 7 % plus a soft shadow (black 12 / 7 / 3 % rings); radius = the Corners setting (10 default; presets Sharp 4, Soft 10, Round 16); controls = radius − 3, fields ≥ 3 | `nero::radius`, `signature.rs` |
@@ -312,10 +313,10 @@ shown), theme and wallpaper durations.
 
 | Tone | `void` | `surface` | `raised` | `lift` | `well` | t1 / t2 / t3 |
 |---|---|---|---|---|---|---|
-| Tide (default) | #0C1728 | #142032 | #1A273A | #202F44 | #172335 | #F2F5F8 / #B2BBC8 / #969FAD |
-| Moss | #0C1B15 | #14231D | #1B2B25 | #20332C | #172721 | #F2F5F4 / #B3BDB9 / #96A19D |
-| Dusk | #20121A | #291B23 | #31222A | #392832 | #2C1E26 | #F6F3F5 / #C2B7BD / #A69BA1 |
-| Ember | #20140E | #291D17 | #31241D | #392B23 | #2C201A | #F6F4F3 / #C1B8B4 / #A69C97 |
+| Tide (default) | #172438 | #212E42 | #29374B | #334156 | #253246 | #F6F9FC / #D3DAE3 / #A6ADB6 |
+| Moss | #162821 | #21322B | #293B34 | #33453E | #25362F | #F6F9F8 / #D4DBD8 / #A8B0AD |
+| Dusk | #2F1E27 | #392831 | #42303A | #4C3A44 | #3D2C35 | #FAF7F9 / #DFD6DB / #B2AAAE |
+| Ember | #302017 | #3A2A22 | #43322A | #4D3C33 | #3E2E25 | #FAF8F6 / #DFD7D4 / #B2AAA7 |
 
 | Scene | Tone | Accent | Mode |
 |---|---|---|---|
@@ -348,3 +349,16 @@ shown), theme and wallpaper durations.
 | welcome: first photograph settles | 1100 | glide | 4 % larger to its size; only there |
 
 New tabs do not zoom: they open many times a day. With reduced motion all of these are immediate.
+
+## 16. Dark, not black (D-046, 2026-12-16)
+- Tones: the values in §2 and §15. The generated wallpapers (Nero, Dune, Silk, Eclipse, Contours) are drawn on the
+  tone's page colour; in Light on Tide's.
+- The space button is off by default (`tabs.space_button`, Settings > Tabs & Spaces).
+- List pages (History, Bookmarks, Downloads, Privacy): one frame. Title 22 at x 24; rail 232 as in Settings, rows 34,
+  the chosen one filled with the accent line at its left edge; content at most 840 wide. An empty list shows a 28 px
+  glyph, one sentence and one hint in the middle (`library_window::empty_page`).
+- Menus: rows 30. A menu opened from a button never covers it: it takes the room on the larger side and scrolls.
+  Rows that cannot do anything on the present page are left out of the main menu.
+- The shield's panel opens under the shield when opened from it, under the address bar when opened from the lock.
+- A heading never repeats the heading above it: an item draws its own only in search results.
+- Error pages say what happened and what to try; the engine's code is the small print.

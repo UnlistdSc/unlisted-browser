@@ -3,7 +3,7 @@
 Unlisted is a web browser for Windows 11 x64 with privacy settings on by default. Pages are
 rendered by Chromium, embedded through CEF (Chromium Embedded Framework). Everything around the
 page (tabs, address bar, menus, settings, the new tab page) is native code written in Rust with
-GPUI, the UI framework from the Zed editor. This repository holds the source of version 0.8.0.
+GPUI, the UI framework from the Zed editor. This repository holds the source of version 0.8.1.
 
 The browser was called VEIL until 0.4.6. Crate names (`veil-*`), environment variables
 (`VEIL_*`) and a few file formats still use the old name. Internal pages moved from `veil://` to
@@ -187,7 +187,7 @@ redirects. The installer and uninstaller make no connections at all.
 
 - Windows 11 x64.
 - Rust stable with the MSVC target (`x86_64-pc-windows-msvc`). The workspace uses edition 2024.
-  0.8.0 was built with Rust 1.100.1. There is no `rust-toolchain` file.
+  0.8.1 was built with Rust 1.100.1. There is no `rust-toolchain` file.
 - Visual Studio 2022 Build Tools with the "Desktop development with C++" workload, including
   "C++ CMake tools for Windows" (`scripts/dev.ps1` uses the CMake and Ninja that come with it).
 - A Windows SDK (installed with the workload; `rc.exe` is used to brand the executable).

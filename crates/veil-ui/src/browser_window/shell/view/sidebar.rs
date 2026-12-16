@@ -725,11 +725,11 @@ impl BrowserWindow {
         }
     }
 
-    /// The space button has something to say: there is more than one space. With one it would only
-    /// repeat an initial next to the profile's; a second one is made from the command palette or
-    /// Settings > Spaces.
+    /// The space button is shown only when asked for (Settings > Tabs & Spaces): by default it would
+    /// be one more initial next to the profile's. Spaces switch with Alt+1 to Alt+9, the command
+    /// palette and Settings without it.
     pub(super) fn shell_space_shown(&self, cx: &gpui::App) -> bool {
-        app::settings(cx).spaces.len() > 1
+        app::settings(cx).tabs.space_button
     }
 
     /// The space button: space glyph, name and a chevron; opens the existing spaces menu. `rail`:

@@ -745,7 +745,7 @@ impl Render for LibraryView {
                 LibraryPage::History => (self.history_rail(&p, cx), self.history_content(&p, cx)),
                 LibraryPage::Downloads => (self.downloads_rail(&p, cx), self.downloads_content(&p, cx)),
                 LibraryPage::Bookmarks => (self.bookmarks_rail(&p, cx), self.bookmarks_content(&p, cx)),
-                LibraryPage::Archive => (Self::rail_shell(&p, 0.), self.archive_content(&p, cx)),
+                LibraryPage::Archive => (Self::rail_shell(&p), self.archive_content(&p, cx)),
             };
             let body = div().flex_1().min_h(px(0.)).flex();
             // The archive has no categories: no rail.

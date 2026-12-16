@@ -485,7 +485,7 @@ mod tests {
             let code = shipped(&text);
             let mut names: Vec<&str> = Vec::new();
             // Calls and fields whose first string literal is an icon name.
-            for call in ["assets::icon(\"", "Glyph::Svg(\"", "icon: \"", "empty(\"", "empty_line(\""] {
+            for call in ["assets::icon(\"", "Glyph::Svg(\"", "icon: \"", "empty(\"", "empty_page(\""] {
                 names.extend(code.split(call).skip(1).map(|part| part.split('"').next().unwrap_or_default()));
             }
             for line in code.lines() {

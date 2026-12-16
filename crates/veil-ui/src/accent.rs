@@ -11,9 +11,9 @@ use std::sync::{Mutex, OnceLock};
 
 use veil_core::settings::{AccentMode, AccentPreset, NtpBackground, Settings};
 
-/// The darkest accent text may sit on: the lightest of the four blacks' window colours
-/// (`#080706`). Contrast against it is what the result is checked with.
-const VOID: [f32; 3] = [8.0 / 255.0, 7.0 / 255.0, 6.0 / 255.0];
+/// The lightest page colour an accent may sit on in Dark: Moss' surface (`#21322B`, the hardest of
+/// the tones). Contrast against it is what the result is checked with.
+const VOID: [f32; 3] = [0x21 as f32 / 255.0, 0x32 as f32 / 255.0, 0x2B as f32 / 255.0];
 /// Minimum contrast of the accent against the void (WCAG AA for text).
 pub(crate) const MIN_CONTRAST: f32 = 4.5;
 /// Hue buckets.

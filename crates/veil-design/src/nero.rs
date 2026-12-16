@@ -1,6 +1,6 @@
 //! "Nero" design tokens (docs/DESIGN_SYSTEM.md).
 //!
-//! A black object lit from above: five layers of black in four temperatures, one accent that
+//! Five layers of one colour per tone, dark but never near-black (OLED alone is; D-046), one accent that
 //! marks "you are here", geometry per density, one corner setting, and the motion tokens
 //! (durations and curves). Pure data: no GPUI. The shell (`veil-ui` browser_window/shell)
 //! turns these into render colours; views never use literals.
@@ -12,10 +12,9 @@ use crate::{Appearance, Color, Density as ThemeDensity, FontChoice, Material, Ma
 /// Temperature of the blacks ("Black" / "Tone" setting).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Black {
-    /// Quiet's neutral greys (Quiet, tone "neutral"): a dark grey frame
-    /// around a lighter page card.
+    /// Neutral greys.
     Graphite,
-    /// The site's navy (unlistd.xyz): a lighter navy frame around a darker screen.
+    /// The site's navy (unlistd.xyz), quieter than Tide.
     Navy,
     Neutral,
     Warm,
@@ -44,14 +43,9 @@ impl Black {
         Black::Oled,
     ];
 
-    /// The temperature draws its pages as a card lighter than its frame.
+    /// The tone draws its pages as a card lighter than its frame (OLED: everything is black).
     pub const fn carded(self) -> bool {
-        matches!(self, Black::Graphite | Black::Tide | Black::Moss | Black::Dusk | Black::Ember)
-    }
-
-    /// The temperature draws its own pages darker than its frame (the site's screen in its frame).
-    pub const fn framed(self) -> bool {
-        matches!(self, Black::Navy)
+        !matches!(self, Black::Oled)
     }
 
     pub const fn name(self) -> &'static str {
@@ -95,66 +89,66 @@ const fn c(v: u32) -> Color {
     Color::from_rgb_u32(v)
 }
 
-/// The site's palette (hue 218): `void` is its frame `hsl(218 30% 8.4%)`, `surface` its screen
-/// `hsl(218 28% 5%)` (darker than the frame: our pages are the screen the frame holds), text its
-/// ink, muted and faint (faint lifted to 4.7:1 on `lift`).
+// Every tone but OLED is made in OKLCH (D-046): one lightness ladder per family (frame, page, well,
+// raised, selected), only hue and chroma change. The main palette .260 .300 .316 .334 .372,
+// Navy and Graphite .236 .276 .292 .309 .346, the quiet greys .216 .248 .263 .280 .318; text
+// .98 / .885 and a faint tone that reads at 4.5:1 on the selected row.
+
+/// The site's hue, quieter than Tide.
 pub const NAVY: Layers = Layers {
-    void: c(0x0F141C),
-    surface: c(0x090C10),
-    raised: c(0x161C26),
-    lift: c(0x1E2531),
-    well: c(0x0A0E14),
-    t1: c(0xE9ECF1),
-    t2: c(0xAAB1BE),
-    t3: c(0x8790A0),
+    void: c(0x181E2A),
+    surface: c(0x212834),
+    raised: c(0x29303C),
+    lift: c(0x333A46),
+    well: c(0x252C38),
+    t1: c(0xF7F8FA),
+    t2: c(0xD6D9DF),
+    t3: c(0xA8ABB1),
 };
 
-/// Quiet's greys (prototype v3 tone "neutral"): frame `#131313`, page card `#1C1C1C` (our pages
-/// are lighter than the frame, the opposite of Navy), raised `#232323`, selected `#2A2A2A`, the
-/// well a touch darker than raised. Muted text is lifted from the prototype's `#959595` and faint
-/// from its `#626262`, so faint reads at 4.5:1 on the selected row and stays a step below muted.
+/// Neutral greys.
 pub const GRAPHITE: Layers = Layers {
-    void: c(0x131313),
-    surface: c(0x1C1C1C),
-    raised: c(0x232323),
-    lift: c(0x2A2A2A),
-    well: c(0x202020),
-    t1: c(0xEDEDED),
-    t2: c(0xA3A3A3),
-    t3: c(0x919191),
+    void: c(0x1E1E1E),
+    surface: c(0x282828),
+    raised: c(0x303030),
+    lift: c(0x393939),
+    well: c(0x2C2C2C),
+    t1: c(0xF8F8F8),
+    t2: c(0xD9D9D9),
+    t3: c(0xABABAB),
 };
 
 pub const NEUTRAL: Layers = Layers {
-    void: c(0x060607),
-    surface: c(0x0C0C0E),
-    raised: c(0x141417),
-    lift: c(0x1B1B1F),
-    well: c(0x020203),
-    t1: c(0xF3F3F5),
-    t2: c(0xA9A9B2),
-    t3: c(0x878791),
+    void: c(0x19191D),
+    surface: c(0x212124),
+    raised: c(0x28282C),
+    lift: c(0x323235),
+    well: c(0x242428),
+    t1: c(0xF8F8F9),
+    t2: c(0xD9D9DA),
+    t3: c(0xAAAAAC),
 };
 
 pub const WARM: Layers = Layers {
-    void: c(0x080706),
-    surface: c(0x0E0C0B),
-    raised: c(0x171412),
-    lift: c(0x1F1B18),
-    well: c(0x030202),
-    t1: c(0xF5F1EB),
-    t2: c(0xB1AAA1),
-    t3: c(0x8D867C),
+    void: c(0x1D1915),
+    surface: c(0x25201C),
+    raised: c(0x2D2824),
+    lift: c(0x36312D),
+    well: c(0x292420),
+    t1: c(0xF9F8F8),
+    t2: c(0xDBD8D7),
+    t3: c(0xADAAA8),
 };
 
 pub const COOL: Layers = Layers {
-    void: c(0x05070A),
-    surface: c(0x0A0D11),
-    raised: c(0x12161C),
-    lift: c(0x191E25),
-    well: c(0x020304),
-    t1: c(0xF0F3F7),
-    t2: c(0xA4ACB7),
-    t3: c(0x828A96),
+    void: c(0x141A20),
+    surface: c(0x1C2228),
+    raised: c(0x232A2F),
+    lift: c(0x2D3339),
+    well: c(0x1F262B),
+    t1: c(0xF7F8F9),
+    t2: c(0xD6D9DC),
+    t3: c(0xA8ABAE),
 };
 
 pub const OLED: Layers = Layers {
@@ -168,56 +162,54 @@ pub const OLED: Layers = Layers {
     t3: c(0x878791),
 };
 
-// The main palette. Each colour keeps the same OKLCH lightness per layer (frame .205, page .242,
-// well .256, raised .272, selected .302, text .968 / .79 / .70) and changes only hue and chroma:
-// Tide 258, Moss 168, Dusk 345, Ember 48. Faint text reads at 4.5:1 on every layer.
+// The main palette: hues Tide 258, Moss 168, Dusk 345, Ember 48.
 
 /// Deep sea blue, around the brand's own tint (#80A7EA). The default.
 pub const TIDE: Layers = Layers {
-    void: c(0x0C1728),
-    surface: c(0x142032),
-    raised: c(0x1A273A),
-    lift: c(0x202F44),
-    well: c(0x172335),
-    t1: c(0xF2F5F8),
-    t2: c(0xB2BBC8),
-    t3: c(0x969FAD),
+    void: c(0x172438),
+    surface: c(0x212E42),
+    raised: c(0x29374B),
+    lift: c(0x334156),
+    well: c(0x253246),
+    t1: c(0xF6F9FC),
+    t2: c(0xD3DAE3),
+    t3: c(0xA6ADB6),
 };
 
 /// Forest green.
 pub const MOSS: Layers = Layers {
-    void: c(0x0C1B15),
-    surface: c(0x14231D),
-    raised: c(0x1B2B25),
-    lift: c(0x20332C),
-    well: c(0x172721),
-    t1: c(0xF2F5F4),
-    t2: c(0xB3BDB9),
-    t3: c(0x96A19D),
+    void: c(0x162821),
+    surface: c(0x21322B),
+    raised: c(0x293B34),
+    lift: c(0x33453E),
+    well: c(0x25362F),
+    t1: c(0xF6F9F8),
+    t2: c(0xD4DBD8),
+    t3: c(0xA8B0AD),
 };
 
 /// Wine, the sky after sunset.
 pub const DUSK: Layers = Layers {
-    void: c(0x20121A),
-    surface: c(0x291B23),
-    raised: c(0x31222A),
-    lift: c(0x392832),
-    well: c(0x2C1E26),
-    t1: c(0xF6F3F5),
-    t2: c(0xC2B7BD),
-    t3: c(0xA69BA1),
+    void: c(0x2F1E27),
+    surface: c(0x392831),
+    raised: c(0x42303A),
+    lift: c(0x4C3A44),
+    well: c(0x3D2C35),
+    t1: c(0xFAF7F9),
+    t2: c(0xDFD6DB),
+    t3: c(0xB2AAAE),
 };
 
 /// Burnt earth.
 pub const EMBER: Layers = Layers {
-    void: c(0x20140E),
-    surface: c(0x291D17),
-    raised: c(0x31241D),
-    lift: c(0x392B23),
-    well: c(0x2C201A),
-    t1: c(0xF6F4F3),
-    t2: c(0xC1B8B4),
-    t3: c(0xA69C97),
+    void: c(0x302017),
+    surface: c(0x3A2A22),
+    raised: c(0x43322A),
+    lift: c(0x4D3C33),
+    well: c(0x3E2E25),
+    t1: c(0xFAF8F6),
+    t2: c(0xDFD7D4),
+    t3: c(0xB2AAA7),
 };
 
 pub const fn layers(b: Black) -> Layers {
@@ -241,6 +233,8 @@ pub const fn layers(b: Black) -> Layers {
 pub mod overlay {
     /// Hairlines (`line`).
     pub const LINE: f32 = 0.07;
+    /// The same on our own pages in Dark (opaque, mixed on the page's colour).
+    pub const LINE_PAGE: f32 = 0.10;
     /// Stronger hairline (`line2`): hovered field edges, menu outlines.
     pub const LINE_STRONG: f32 = 0.12;
     /// 1 px top highlight of raised surfaces (`hi`).
@@ -284,7 +278,7 @@ pub const ACCENTS: [Accent; 8] = [
     Accent { id: "coral", name: "Coral", color: c(0xEE8A72) },
     Accent { id: "rose", name: "Rose", color: c(0xE58BB0) },
     Accent { id: "pearl", name: "Pearl", color: c(0xD9D5CE) },
-    Accent { id: "graphite", name: "Graphite", color: c(0x8A8F98) },
+    Accent { id: "graphite", name: "Graphite", color: c(0x9BA0A9) },
 ];
 
 pub const DEFAULT_ACCENT: Accent = ACCENTS[0];
@@ -292,7 +286,7 @@ pub const DEFAULT_ACCENT: Accent = ACCENTS[0];
 /// Text on an accent fill (>= 4.5:1 on every accent).
 pub const ON_ACCENT: Color = c(0x0A0A0B);
 /// Destructive actions and errors only.
-pub const DANGER: Color = c(0xFF6B6B);
+pub const DANGER: Color = c(0xFF8280);
 /// Real confirmed success only.
 pub const SUCCESS: Color = c(0x43E5A8);
 /// Glow of the bar: the accent at this alpha, blurred [`BAR_GLOW_BLUR`] px.
@@ -779,7 +773,10 @@ pub fn theme_for(black: Black, accent: Color, light: bool) -> Theme {
     let l = if light { light_layers(black) } else { layers(black) };
     let g = geometry(Density::Default);
     let ink = if light { Color::rgb(0, 0, 0) } else { WHITE };
-    let on = |a: f32| blend(l.void, ink, a);
+    // Opaque washes and hairlines of our own pages: mixed on the page, the lighter layer in Dark
+    // (on the frame's colour they would vanish into it).
+    let ground = if light { l.void } else { l.surface };
+    let on = |a: f32| blend(ground, ink, a);
     let accent = if light { accent_on_light(accent, l.surface) } else { accent };
     let accent_text = if light && WHITE.contrast_ratio(accent) >= 4.5 { WHITE } else { ON_ACCENT };
     Theme {
@@ -792,7 +789,7 @@ pub fn theme_for(black: Black, accent: Color, light: bool) -> Theme {
             sidebar: l.void,
             surface: l.surface,
             elevated: l.raised,
-            border: on(overlay::LINE),
+            border: on(if light { overlay::LINE } else { overlay::LINE_PAGE }),
             text: l.t1,
             text_secondary: l.t2,
             text_muted: l.t3,
@@ -804,7 +801,7 @@ pub fn theme_for(black: Black, accent: Color, light: bool) -> Theme {
             hover: Some(on(overlay::HOVER)),
             pressed: Some(on(overlay::PRESS)),
             selected: Some(l.lift),
-            border_strong: Some(on(overlay::LINE_STRONG)),
+            border_strong: Some(on(if light { overlay::LINE_STRONG } else { 0.17 })),
             success: Some(if light { SUCCESS_LIGHT } else { SUCCESS }),
             toolbar: Some(l.void),
             field: Some(l.well),
@@ -844,11 +841,10 @@ mod tests {
     fn text_contrast_in_every_temperature() {
         for b in Black::ALL {
             let l = layers(b);
-            // The carded tones have lighter layers and quieter muted text: AA rather than AAA.
-            let t2_min = if b.carded() { 5.5 } else { 7.0 };
-            let t3_min = if b.carded() { 4.5 } else { 4.7 };
+            // Primary text AAA on every layer, muted and faint AA even on the selected row.
+            let (t2_min, t3_min) = (5.5, 4.5);
             for (n, bg) in [("void", l.void), ("surface", l.surface), ("raised", l.raised), ("lift", l.lift)] {
-                assert!(l.t1.contrast_ratio(bg) >= 12.0, "{b:?} t1 on {n}");
+                assert!(l.t1.contrast_ratio(bg) >= 7.0, "{b:?} t1 on {n}");
                 assert!(l.t2.contrast_ratio(bg) >= t2_min, "{b:?} t2 on {n}");
                 assert!(l.t3.contrast_ratio(bg) >= t3_min, "{b:?} t3 on {n}: {:.2}", l.t3.contrast_ratio(bg));
             }
@@ -856,16 +852,15 @@ mod tests {
     }
 
     #[test]
-    fn graphite_keeps_the_quiet_greys() {
-        let l = layers(Black::Graphite);
-        assert_eq!((l.void, l.surface, l.raised, l.lift), (c(0x131313), c(0x1C1C1C), c(0x232323), c(0x2A2A2A)));
-        // Pages lighter than the frame (not framed like Navy).
-        assert!(!Black::Graphite.framed());
-        assert!(l.surface.relative_luminance() > l.void.relative_luminance());
-        // Faint text holds 4.5:1 on the selected row, muted sits clearly above it.
-        assert!(l.t3.contrast_ratio(l.lift) >= 4.5);
-        assert!(l.t2.contrast_ratio(l.lift) > l.t3.contrast_ratio(l.lift) + 1.0);
-        assert!(l.t1.contrast_ratio(l.lift) >= 12.0);
+    fn no_tone_but_oled_is_near_black() {
+        for b in Black::ALL {
+            let l = layers(b);
+            let darkest = l.void.relative_luminance();
+            assert_eq!(darkest > 0.008, b != Black::Oled, "{b:?} {darkest}");
+            // Three text tones that can be told apart.
+            assert!(l.t2.contrast_ratio(l.lift) > l.t3.contrast_ratio(l.lift) + 1.0, "{b:?}");
+            assert!(DANGER.contrast_ratio(l.surface) >= 4.5 && SUCCESS.contrast_ratio(l.surface) >= 4.5, "{b:?}");
+        }
         assert_eq!(nero().palette.window_bg, layers(Black::default()).void);
     }
 
@@ -901,11 +896,7 @@ mod tests {
         for b in Black::ALL {
             let l = layers(b);
             let y = |c: Color| c.relative_luminance();
-            if b.framed() {
-                // The screen (our pages) is darker than the frame, the well sits between.
-                assert!(y(l.surface) <= y(l.well) && y(l.well) < y(l.void), "{b:?}");
-                assert!(y(l.void) < y(l.raised) && y(l.raised) < y(l.lift), "{b:?}");
-            } else if b.carded() {
+            if b.carded() {
                 // The page card is lighter than the frame; the well sits between it and raised.
                 assert!(y(l.void) < y(l.surface) && y(l.surface) < y(l.well) && y(l.well) < y(l.raised), "{b:?}");
                 assert!(y(l.raised) < y(l.lift), "{b:?}");

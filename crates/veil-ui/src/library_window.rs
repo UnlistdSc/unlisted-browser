@@ -47,13 +47,23 @@ pub(crate) fn pal(theme: &veil_design::Theme) -> crate::settings_window::setting
     p
 }
 
-/// Empty state of the privacy pages: one muted line in Renaissance, the illustrated state otherwise.
-pub(crate) fn empty_line(glyph: &'static str, title: &str, p: &crate::settings_window::settings::controls::Pal) -> gpui::AnyElement {
-    use gpui::{IntoElement, ParentElement, Styled, div, px};
-    if !crate::browser_window::renaissance_enabled() {
-        return crate::settings_window::settings::fx::empty_state(glyph, title, None, p);
-    }
-    div().w_full().pt(px(24.)).text_size(px(13.)).text_color(p.text3).child(gpui::SharedString::from(title.to_owned())).into_any_element()
+/// The empty state of our list pages: a glyph, what is missing and one hint, in the middle of the
+/// space the list would take (a little above, where the eye rests).
+pub(crate) fn empty_page(glyph: &'static str, title: &str, hint: Option<&str>, p: &crate::settings_window::settings::controls::Pal) -> gpui::AnyElement {
+    use gpui::{FontWeight, IntoElement, ParentElement, SharedString, Styled, div, prelude::*, px};
+    div()
+        .size_full()
+        .min_h(px(220.))
+        .pb(px(96.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .text_center()
+        .child(crate::assets::icon(glyph, 28., p.text3))
+        .child(div().mt(px(14.)).text_size(px(15.)).line_height(px(22.)).font_weight(FontWeight::MEDIUM).text_color(p.text).child(SharedString::from(title.to_owned())))
+        .when_some(hint, |d, h| d.child(div().mt(px(4.)).text_size(px(13.)).line_height(px(20.)).text_color(p.text3).child(SharedString::from(h.to_owned()))))
+        .into_any_element()
 }
 
 impl LibraryPage {

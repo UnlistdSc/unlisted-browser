@@ -21,9 +21,10 @@ use veil_core::routes::{Route, SettingsSection};
 use veil_engine::{BlockedItem, ResourceKind};
 
 use crate::app;
+use crate::library_window::library::LibraryView;
 use crate::platform;
 use crate::settings_window::settings::controls::{
-    Act, ButtonKind, Pal, button, heading, interactive, label_small, note, tnum,
+    Act, ButtonKind, Pal, button, heading, label_small, note, tnum,
 };
 use crate::theme::{ThemeExt, font_family};
 
@@ -297,27 +298,6 @@ impl ReceiptView {
         })
     }
 
-    fn rail_item(id: impl Into<gpui::ElementId>, label: &str, count: u64, selected: bool, p: &Pal, act: Act) -> gpui::Stateful<Div> {
-        let (hover, sel) = (p.st.hover, p.st.selected);
-        let el = div()
-            .id(id)
-            .h(px(36.))
-            .px(px(8.))
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(8.))
-            .rounded(px(p.r_btn))
-            .border_1()
-            .border_color(gpui::transparent_black())
-            .text_color(if selected { p.text } else { p.text2 })
-            .when(selected, move |d| d.bg(sel).font_weight(FontWeight::MEDIUM))
-            .when(!selected, move |d| d.hover(move |s| s.bg(hover)))
-            .child(div().min_w_0().truncate().child(SharedString::from(label.to_owned())))
-            .child(tnum(div().text_size(px(12.)).text_color(p.text3).child(SharedString::from(count.to_string()))));
-        interactive(el, true, p, act)
-    }
-
     fn header(&self, p: &Pal, empty: bool, cx: &mut Context<Self>) -> Div {
         let private = self.private;
         let settings = Self::act(cx, |_, _, cx| app::open_route_in_active_window(cx, Route::Settings(SettingsSection::Privacy)));
@@ -333,9 +313,7 @@ impl ReceiptView {
             .items_center()
             .gap(px(12.))
             .px(px(24.))
-            .border_b_1()
-            .border_color(p.border)
-            .child(div().font_family(crate::theme::TITLE_FONT).text_size(px(20.)).line_height(px(26.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(p.text).child("Privacy"))
+            .child(div().font_family(crate::theme::TITLE_FONT).text_size(px(if p.ren.is_some() { 22. } else { 20. })).line_height(px(28.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(p.text).child("Privacy"))
             .child(div().flex_1())
             .child(button("receipt-settings", "Protection settings", ButtonKind::Normal, true, p, settings))
             .child(button("receipt-clear", "Clear receipt", ButtonKind::Normal, !empty, p, clear_act))
@@ -343,22 +321,12 @@ impl ReceiptView {
 
     fn rail(&self, p: &Pal, store: &ReceiptStore, cx: &Context<Self>) -> gpui::Stateful<Div> {
         let log = store.log(self.private);
-        let mut rail = div()
-            .id("receipt-rail")
-            .w(px(208.))
-            .flex_none()
-            .h_full()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .p(px(12.))
-            .overflow_y_scroll()
-            .bg(p.sidebar);
+        let mut rail = LibraryView::rail_shell(p);
         let all = Self::act(cx, |this, _, cx| {
             this.scope = Scope::Session;
             cx.notify();
         });
-        rail = rail.child(Self::rail_item("receipt-scope-session", "This session", log.all.total, self.scope == Scope::Session, p, all));
+        rail = rail.child(LibraryView::rail_item("receipt-scope-session", "This session", Some(log.all.total as usize), 0., self.scope == Scope::Session, p, all));
         let mut sites: Vec<(String, u64)> = log.sites_sorted().into_iter().take(SHOW_SITES).map(|(s, n)| (s.to_owned(), n)).collect();
         // A site opened from the shield with nothing blocked yet stays selectable.
         if let Scope::Site(s) = &self.scope
@@ -367,7 +335,7 @@ impl ReceiptView {
             sites.insert(0, (s.clone(), 0));
         }
         if !sites.is_empty() {
-            rail = rail.child(div().px(px(8.)).pt(px(12.)).pb(px(4.)).child(label_small("Sites", p)));
+            rail = rail.child(div().px(px(12.)).pt(px(12.)).pb(px(4.)).child(label_small("Sites", p)));
         }
         for (i, (site, n)) in sites.into_iter().enumerate() {
             let selected = self.scope == Scope::Site(site.clone());
@@ -376,7 +344,7 @@ impl ReceiptView {
                 this.scope = Scope::Site(target.clone());
                 cx.notify();
             });
-            rail = rail.child(Self::rail_item(("receipt-scope-site", i), &site, n, selected, p, act));
+            rail = rail.child(LibraryView::rail_item(("receipt-scope-site", i), &site, Some(n as usize), 0., selected, p, act));
         }
         rail
     }
@@ -393,14 +361,11 @@ impl ReceiptView {
         {
             col = col.child(note("Content blocking is turned off for this site.", p));
         }
-        col = col.child(note(
-            if self.private {
-                "Kept in memory for private windows only. Nothing is saved, and it is gone when the last private window closes."
-            } else {
-                "Kept in memory only. Nothing is saved, and it is gone when Unlisted closes."
-            },
-            p,
-        ));
+        let kept = if self.private {
+            "Kept in memory for private windows only. Nothing is saved, and it is gone when the last private window closes."
+        } else {
+            "Kept in memory only. Nothing is saved, and it is gone when Unlisted closes."
+        };
 
         let scope_name = match &self.scope {
             Scope::Session => "this session".to_owned(),
@@ -411,8 +376,9 @@ impl ReceiptView {
                 Scope::Session => "Nothing has been blocked this session".to_owned(),
                 Scope::Site(s) => format!("Nothing has been blocked on {s} this session"),
             };
-            return col.child(crate::library_window::empty_line("shield", &title, p));
+            return col.size_full().child(crate::library_window::empty_page("shield", &title, Some(kept), p));
         };
+        col = col.child(note(kept, p));
 
         col = col.child(
             div()
@@ -544,9 +510,7 @@ impl Render for ReceiptView {
             let empty = store.log(self.private).all.total == 0;
             (self.rail(&p, store, cx), self.content(&p, store, cx), empty)
         };
-        let body = div().flex_1().min_w_0().min_h(px(0.)).flex().justify_center().child(
-            div().id("receipt-scroll").w_full().max_w(px(960.)).h_full().flex().flex_col().px(px(32.)).pt(px(16.)).overflow_y_scroll().child(content),
-        );
+        let body = LibraryView::content_shell(div().id("receipt-scroll").size_full().overflow_y_scroll().child(content));
         div()
             .size_full()
             .relative()

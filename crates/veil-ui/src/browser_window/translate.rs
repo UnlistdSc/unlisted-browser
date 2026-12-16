@@ -134,7 +134,7 @@ impl BrowserWindow {
         let state = self
             .model
             .active()
-            .filter(|t| t.route.is_none())
+            .filter(|t| t.route.is_none() && t.load_error.is_none())
             .and_then(|t| self.translate.get(&t.id).filter(|e| e.url == t.url))
             .map(|e| matches!(e.status, TrStatus::Translated | TrStatus::Working { .. }));
         self.address.update(cx, |a, cx| a.set_translate(state, cx));

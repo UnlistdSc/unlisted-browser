@@ -21,7 +21,7 @@ const EXIT_MS: u32 = 180;
 
 impl LibraryView {
     pub(super) fn history_rail(&self, p: &Pal, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let mut rail = Self::rail_shell(p, 176.);
+        let mut rail = Self::rail_shell(p);
         for f in HistoryFilter::ALL {
             let act = Self::act(cx, move |this, _, cx| {
                 this.hist_filter = f;

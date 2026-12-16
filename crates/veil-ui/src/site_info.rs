@@ -43,7 +43,7 @@ pub(crate) struct SiteInfo {
 }
 
 /// Panel width.
-const PANEL_W: f32 = 400.0;
+pub(crate) const PANEL_W: f32 = 400.0;
 /// Width of the drop-down buttons of the advanced controls.
 const SELECT_W: f32 = 150.0;
 /// Hosts listed when the blocked list is unfolded.
@@ -420,10 +420,14 @@ fn shields_section(info: &SiteInfo, host: &str, on_reload: &Act, p: &Pal, cx: &m
             .child(div().relative().child(disclosure).child(probe_overlay("shields-controls")));
         if open {
             col = col.child(advanced_controls(host, now, ui, count, &st, p));
+        } else {
+            return col;
         }
+    } else {
+        return col;
     }
 
-    // Filter lists and the Shields settings.
+    // Under the open controls: filter lists and the Shields settings.
     let filters: Act = Rc::new(|_w, cx| {
         close_popover(cx);
         crate::settings_window::settings::reveal_filter_lists();

@@ -42,7 +42,7 @@ impl LibraryView {
 
     pub(super) fn downloads_rail(&self, p: &Pal, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let items = downloads::items(cx, self.private);
-        let mut rail = Self::rail_shell(p, 208.);
+        let mut rail = Self::rail_shell(p);
         for (i, f) in [DlFilter::All, DlFilter::Active, DlFilter::Completed, DlFilter::Failed].into_iter().enumerate() {
             let n = if f == DlFilter::All { items.len() } else { items.iter().filter(|it| class(it.state) == f).count() };
             let act = Self::act(cx, move |this, _, cx| {

@@ -21,6 +21,11 @@ Intel i3-14100F, 32 GB RAM, RTX 5060, Windows 11 Pro 26300, 100 % scaling.
 | 1 tab example.com, Renaissance shell (redesign phase 5), 3 runs | 286.6–292.8 MB | 108–115 MB | 1.38–4.82 % | 2026-12-10 | release (`measure.ps1 -Exe`) |
 | 1 tab example.com, classic chrome, same build, 3 runs | 285.9–289.2 MB | 107–109 MB | 1.22–4.84 % | 2026-12-10 | release |
 
+0.8.0 as released (installed copy, fresh profile, 2026-12-16, 3 runs, idle over 30 s): new tab only, 4 processes,
+225–229 MB private bytes, 81–82 MB private working set, idle 0.36–0.83 %; one tab example.com, 6 processes,
+298–300 MB, 119–121 MB, idle 0.36–0.78 %. Window on screen 481–508 ms after the start (5.8 s the first time after
+installing). Requests blocked on www.corriere.it, 22 s, consent banner untouched: 20, 21, 21.
+
 Notes: the remaining ~2–3 % idle on a static page is GPUI's VSyncProvider invalidating
 windows every vblank (fixed 2026-12-11, below), not Chromium. Release idle CPU is bimodal (≈ 1.3 % or ≈ 4.7 %
 per run) in both UIs.

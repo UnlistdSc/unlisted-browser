@@ -111,7 +111,7 @@ fn when(t: SystemTime) -> String {
 }
 
 /// Opens `url` in a new tab of the active browser window (the settings page is a tab of one).
-fn open_in_tab(cx: &mut gpui::App, url: &'static str) {
+pub(super) fn open_in_tab(cx: &mut gpui::App, url: &'static str) {
     cx.defer(move |cx| {
         let windows = cx.global::<crate::app::AppState>().windows.clone();
         let active = cx.active_window();
@@ -172,7 +172,7 @@ impl SettingsView {
             .w_full()
             .child(div().text_size(px(15.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(p.text).child("Sync with your unlisted address."))
             .child(para(
-                "Optional. Nothing is sent anywhere unless you sign in. Signed in, your settings, bookmarks and history are encrypted on this computer with a key made from your password before they leave it, so the server only keeps what it cannot read.",
+                "Nothing is sent anywhere unless you sign in. Signed in, your settings, bookmarks and history are encrypted on this computer with a key made from your password before they leave it, so the server only keeps what it cannot read.",
                 p,
             ))
             .into_any_element()

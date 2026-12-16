@@ -89,14 +89,25 @@ pub(crate) enum Placement {
     RightOf,
 }
 
+/// The least height worth shrinking a surface to beside its button.
+const MIN_ROOM: f32 = 160.0;
+
 /// Position a `size` surface next to `anchor` inside `bounds`: preferred side, flip on collision,
-/// then clamp with `EDGE_MARGIN`. A surface larger than the bounds is shrunk to fit.
+/// then clamp with `EDGE_MARGIN`. A surface larger than the bounds is shrunk to fit; one opened
+/// from a button that fits neither below nor above it takes the room of the larger side, so it
+/// never covers the button (its list scrolls).
 pub(crate) fn place(anchor: Rect, size: (f32, f32), bounds: Rect, pref: Placement) -> Rect {
-    let (w, h) = size;
+    let (w, mut h) = size;
     let lo_x = bounds.x + EDGE_MARGIN;
     let hi_x = bounds.right() - EDGE_MARGIN;
     let lo_y = bounds.y + EDGE_MARGIN;
     let hi_y = bounds.bottom() - EDGE_MARGIN;
+    if matches!(pref, Placement::BelowEnd | Placement::BelowStart) {
+        let room = (hi_y - anchor.bottom() - ANCHOR_GAP).max(anchor.y - ANCHOR_GAP - lo_y);
+        if h > room && room >= MIN_ROOM {
+            h = room;
+        }
+    }
     // Vertical for "below the anchor": flip above when it does not fit below and above fits
     // (or simply has more room).
     let below_y = || {
@@ -1065,6 +1076,18 @@ mod tests {
         let tiny = Rect::new(0.0, 0.0, 10.0, 10.0);
         let r = place(Rect::new(0.0, 0.0, 5.0, 5.0), SZ, tiny, Placement::BelowEnd);
         assert!(r.w == 0.0 && r.h == 0.0, "degenerate bounds do not panic");
+    }
+
+    #[test]
+    fn a_menu_too_tall_for_its_side_never_covers_its_button() {
+        for pref in [Placement::BelowEnd, Placement::BelowStart] {
+            let button = Rect::new(800.0, 40.0, 30.0, 30.0);
+            let r = place(button, (264.0, 5000.0), WIN, pref);
+            assert!(r.y >= button.bottom() && r.is_inside(&WIN, EDGE_MARGIN) && r.h < 5000.0, "{pref:?}: {r:?}");
+            let low = Rect::new(800.0, WIN.h - 60.0, 30.0, 30.0);
+            let r = place(low, (264.0, 5000.0), WIN, pref);
+            assert!(r.bottom() <= low.y && r.is_inside(&WIN, EDGE_MARGIN), "{pref:?}: {r:?}");
+        }
     }
 
     #[test]

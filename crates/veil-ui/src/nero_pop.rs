@@ -1,6 +1,6 @@
 //! One look for every floating surface: menus, popovers, the Shield and the downloads bubble
 //! (docs/DESIGN_SYSTEM.md). The surface is the `lift` layer with the `line` edge, the panel
-//! corner and one soft shadow; rows are 34 tall with the label left and the shortcut in Geist
+//! corner and one soft shadow; rows are 30 tall with the label left and the shortcut in Geist
 //! Mono right; a separator is a thin line; a disabled row is dimmed. They open in 140 to 180 ms
 //! (160 at the default speed), scaled by the Motion setting (`motion::nero_speed`), and as a
 //! plain fade when motion is reduced.
@@ -12,7 +12,7 @@ use gpui::{AnyElement, App, Div, ElementId, Hsla, IntoElement, ParentElement, Sh
 use crate::browser_window::RenaissanceTokens as Tokens;
 
 /// Row height of a menu or popover list.
-pub(crate) const ROW_H: f32 = 34.0;
+pub(crate) const ROW_H: f32 = 30.0;
 /// Horizontal padding and icon-to-label gap of a row.
 pub(crate) const ROW_PAD: f32 = 10.0;
 pub(crate) const ROW_GAP: f32 = 11.0;
@@ -31,7 +31,7 @@ pub(crate) fn surface<T: Styled>(d: T, t: &Tokens) -> T {
 
 /// A row: height 34, padding 10, hover on the `hover` overlay. Compose with `.child(..)`.
 pub(crate) fn row(t: &Tokens) -> Div {
-    div().h(px(ROW_H)).px(px(ROW_PAD)).flex().items_center().gap(px(ROW_GAP)).rounded(px((t.r_ctl - 2.0).max(0.0)))
+    div().h(px(ROW_H)).flex_none().px(px(ROW_PAD)).flex().items_center().gap(px(ROW_GAP)).rounded(px((t.r_ctl - 2.0).max(0.0)))
 }
 
 /// The fill of a hovered or keyboard-selected row.

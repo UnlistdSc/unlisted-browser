@@ -69,11 +69,13 @@ impl LibraryView {
     }
 
     pub(super) fn bookmarks_rail(&self, p: &Pal, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let mut rail = Self::rail_shell(p, 220.);
+        let mut rail = Self::rail_shell(p);
         let root = Self::act(cx, |this, _, cx| this.select_folder(None, cx));
-        rail = rail.child(Self::rail_item("bm-root", "Bookmarks", None, 16., self.cur.is_none(), p, root));
         let mut rows = Vec::new();
         self.tree_rows(None, 0, &mut rows);
+        // In line with the folders' names when some can be unfolded, with the page title otherwise.
+        let nested = rows.iter().any(|r| r.2);
+        rail = rail.child(Self::rail_item("bm-root", "All bookmarks", None, if nested { 16. } else { 0. }, self.cur.is_none(), p, root));
         for (depth, f, has_children) in rows {
             let id = f.id;
             let selected = self.cur == Some(id);
@@ -101,8 +103,8 @@ impl LibraryView {
             let el = div()
                 .id(("bm-tree", id as usize))
                 .relative()
-                .h(px(36.))
-                .pl(px(8. + 12. * depth as f32))
+                .h(px(super::frame::RAIL_ROW))
+                .pl(px(if nested { 8. } else { 12. } + 12. * depth as f32))
                 .pr(px(8.))
                 .flex()
                 .items_center()
@@ -111,10 +113,10 @@ impl LibraryView {
                 .border_1()
                 .border_color(gpui::transparent_black())
                 .text_color(if selected { p.text } else { p.text2 })
-                .when(selected, |d| d.font_weight(gpui::FontWeight::MEDIUM))
+                .when(selected, |d| d.bg(p.st.selected).font_weight(gpui::FontWeight::MEDIUM))
                 .when(!selected, move |d| d.hover(move |s| s.bg(hover)))
-                .when(selected, |d| d.child(div().absolute().left(px(2.)).top(px(10.)).w(px(2.)).h(px(14.)).rounded(px(1.)).bg(p.accent)))
-                .child(chevron)
+                .when(selected, |d| d.child(super::frame::rail_mark(p)))
+                .when(nested, |d| d.child(chevron))
                 .child(div().min_w_0().truncate().child(SharedString::from(f.title.clone())));
             rail = rail.child(interactive(el, true, p, act));
         }
@@ -162,7 +164,10 @@ impl LibraryView {
         }
         self.compute_view();
         let searching = !self.query.trim().is_empty();
-        let crumbs = if searching {
+        // At the top the page title says where this is.
+        let crumbs = if !searching && self.cur.is_none() {
+            div()
+        } else if searching {
             div().h(px(28.)).flex().items_center().text_color(p.text3).child(tnum(div().child(SharedString::from(format!("{} results", self.bm_view.len())))))
         } else {
             self.breadcrumb(p, cx)
@@ -184,7 +189,7 @@ impl LibraryView {
                 )
                 .into_any_element()
         };
-        Self::content_shell(div().size_full().flex().flex_col().gap(px(8.)).child(crumbs).child(body))
+        Self::content_shell(div().size_full().flex().flex_col().when(searching || self.cur.is_some(), |d| d.gap(px(8.))).child(crumbs).child(body))
     }
 
     /// "Bookmarks / A / B" with every segment clickable.
@@ -209,7 +214,7 @@ impl LibraryView {
             let is_last = i == last;
             let el = div()
                 .id(("crumb", i))
-                .px(px(6.))
+                .px(px(7.))
                 .h(px(24.))
                 .flex()
                 .items_center()

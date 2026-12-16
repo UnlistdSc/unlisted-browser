@@ -812,3 +812,15 @@ Twelve photographs become familiar quickly: more choice, and another one without
 - **Off until chosen** (no unsolicited request), in the welcome, Settings or Customize. A dark window
   skips the brightest photographs, a light one the darkest. The window follows the photograph's colours
   unless the user picks their own.
+
+## D-046 — Dark, not black; the space button off; one frame for our pages (2026-12-16)
+The dark tones read as black on most screens, and the interface had a number of small faults. Aim: a dark palette
+that is not too dark and fits a browser.
+- **Tones**: all but OLED are remade in OKLCH, one ladder per family (frame .260 / page .300 / selected .372 for the
+  main palette; .236 / .276 / .346 for Navy and Graphite; .216 / .248 / .318 for Neutral, Warm and Cool). A first
+  try at .300 / .348 / .424 was taken back as too light. Names and saved choices stay; OLED is for who wants black.
+  Navy is no longer darker inside than outside.
+- **Wallpapers** made by the browser are drawn on the tone instead of on fixed near-black.
+- **Space button**: the rule "shown when there are two spaces" showed an initial that
+  looked like a second profile picture. Now a setting, off. Spaces switch with Alt+1 to Alt+9, Ctrl+K and from Settings.
+- **Interface errors fixed**: see DESIGN_SYSTEM §16.

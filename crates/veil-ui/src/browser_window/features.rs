@@ -591,6 +591,20 @@ impl BrowserWindow {
         }
     }
 
+    /// Top left corner of the site panel: under the shield button it was opened from (its right
+    /// edge on the button's), else under the address bar.
+    pub(super) fn site_panel_at(&self, window: &Window) -> Option<(f32, f32)> {
+        let vp = window.viewport_size();
+        // A shield placed low in the window (sidebar footer) has no room under it.
+        let button = self.shield_anchor.get().filter(|b| self.site_from_shield && f32::from(b.bottom()) < f32::from(vp.height) / 2.0);
+        let (left, bottom) = match (button, self.addr_anchor.get()) {
+            (Some(b), _) => (f32::from(b.right()) - crate::site_info::PANEL_W, f32::from(b.bottom())),
+            (None, Some(b)) => (f32::from(b.left()), f32::from(b.bottom())),
+            (None, None) => return None,
+        };
+        Some((left.min(f32::from(vp.width) - crate::site_info::PANEL_W - 6.0).max(6.0), bottom + 4.0))
+    }
+
     pub(super) fn toggle_site_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.close_surface(super::overlays::Surface::Site, true, window, cx) {
             return;
@@ -606,10 +620,12 @@ impl BrowserWindow {
         let icon = self.favicons.get(&tab.id).cloned();
         crate::tooltip::dismiss(cx);
         crate::site_info::reset_ui();
-        let a = self.addr_anchor.get().map_or(super::shell::overlay::Rect::new(0.0, 0.0, 0.0, 0.0), super::overlays::rect_of);
+        let button = self.shield_anchor.get().filter(|_| self.site_from_shield);
+        let a = button.or(self.addr_anchor.get()).map_or(super::shell::overlay::Rect::new(0.0, 0.0, 0.0, 0.0), super::overlays::rect_of);
+        let (x, y) = self.site_panel_at(window).unwrap_or((a.x, a.bottom() + 4.0));
         let spec = super::shell::overlay::OpenSpec::new(
             super::shell::overlay::Kind::Popover,
-            super::shell::overlay::Geometry::Fixed(super::shell::overlay::Rect::new(a.x, a.bottom() + 4.0, 0.0, 0.0)),
+            super::shell::overlay::Geometry::Fixed(super::shell::overlay::Rect::new(x, y, 0.0, 0.0)),
         )
         .trigger(super::overlays::TRIG_SITE, Some(a));
         self.open_overlay(super::overlays::Surface::Site, spec, window, cx);

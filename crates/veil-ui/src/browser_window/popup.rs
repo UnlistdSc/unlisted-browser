@@ -108,6 +108,8 @@ pub(super) struct Popup {
     pub pref: Placement,
     /// Lists left behind by submenus.
     pub back: Vec<Vec<MItem>>,
+    /// Scroll position, when the window is too low for the whole list.
+    pub scroll: gpui::ScrollHandle,
 }
 
 pub(super) struct DevToolsState {
@@ -299,7 +301,7 @@ impl BrowserWindow {
         v
     }
 
-    fn main_items(&self) -> Vec<MItem> {
+    fn main_items(&self, horizontal: bool) -> Vec<MItem> {
         let live = self.active_view().is_some();
         let has_url = self.model.active().is_some_and(|t| !t.is_new_tab_page() && !t.url.is_empty());
         let private = self.is_private();
@@ -332,6 +334,19 @@ impl BrowserWindow {
             v[at] = sep(item("Compact sidebar", "Ctrl+Shift+S", true, MAct::Cmd(Cmd::ToggleSidebar)));
             v.insert(at + 1, item("Focus mode", "Ctrl+Shift+F", true, MAct::Cmd(Cmd::ToggleFocusMode)));
             v.insert(at + 2, item("Customize interface\u{2026}", "", true, MAct::Cmd(Cmd::CustomizeInterface)));
+            // Tabs on top: there is no sidebar to make compact.
+            if horizontal {
+                v.remove(at);
+                v[at].sep_before = true;
+            }
+        }
+        // Our own pages have nothing to zoom, find in, print or save: those rows are left out
+        // rather than shown grey.
+        if !live {
+            v.retain(|i| !matches!(i.act, MAct::Zoom | MAct::SavePage | MAct::Cmd(Cmd::Find | Cmd::Print | Cmd::DevTools)) && (i.enabled || !matches!(i.act, MAct::Cmd(Cmd::CopyUrl))));
+            if let Some(first) = v.iter_mut().find(|i| matches!(i.act, MAct::Cmd(Cmd::CopyUrl | Cmd::TaskManager))) {
+                first.sep_before = true;
+            }
         }
         v
     }
@@ -545,7 +560,7 @@ impl BrowserWindow {
             self.close_popup(window, cx, true);
             return;
         }
-        let items = self.main_items();
+        let items = self.main_items(app::settings(cx).layout == veil_core::settings::Layout::Horizontal);
         // Anchored under the menu button (right-aligned) when it has been laid out.
         match self.menu_anchor.get() {
             Some(b) => {
@@ -764,6 +779,7 @@ impl BrowserWindow {
             anchor,
             pref,
             back: Vec::new(),
+            scroll: gpui::ScrollHandle::new(),
         });
         window.focus(&focus);
         cx.notify();
@@ -798,6 +814,10 @@ impl BrowserWindow {
         }
         if let Some(p) = &mut self.popup {
             p.selected = p.items.get(i as usize).is_some_and(|x| x.enabled).then_some(i as usize);
+            // Separators are children of the list too.
+            if let Some(s) = p.selected {
+                p.scroll.scroll_to_item(s + p.items[..=s].iter().filter(|x| x.sep_before).count());
+            }
         }
         cx.notify();
     }

@@ -221,7 +221,11 @@ impl BrowserWindow {
                 };
                 let badge = (web && !down && blocked > 0).then(|| if blocked > 99 { "99+".to_owned() } else { blocked.to_string() });
                 let (accent, accent_text) = (t.accent, t.accent_text);
-                let action = act(cx, |this, window, cx| this.toggle_site_info(window, cx));
+                let action = act(cx, |this, window, cx| {
+                    this.site_from_shield = true;
+                    this.toggle_site_info(window, cx);
+                });
+                let anchor = self.shield_anchor.clone();
                 self.shell_button(
                     key,
                     m::BUTTON,
@@ -261,6 +265,7 @@ impl BrowserWindow {
                     action,
                     cx,
                 )
+                .child(canvas(move |bounds, _, _| anchor.set(Some(bounds)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
             }
             Tool::Reader => {
                 // Offered only when the page has an article (D-030).

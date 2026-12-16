@@ -76,7 +76,7 @@ impl Category {
         match self {
             Category::General => "How Unlisted starts, the Home button and where searches go.",
             Category::Profiles => "Separate cookies, history, bookmarks and settings for each person or role.",
-            Category::Account => "Sync with your unlisted address. Optional.",
+            Category::Account => "Your settings, bookmarks and history on every computer you use. Optional.",
             Category::Appearance => "Theme, colours and text.",
             Category::Interface => "Toolbar and sidebar, tab rows, the page frame and auto-hide.",
             Category::Layout => "How tabs open, close, sleep and are grouped in spaces.",
@@ -161,6 +161,7 @@ pub(crate) enum Item {
     ConfirmBulk,
     MiddleClick,
     Spaces,
+    SpaceButton,
     TabSleep,
     SleepExceptions,
     TabArchive,
@@ -283,6 +284,7 @@ pub(crate) const ITEMS: &[ItemInfo] = &[
     info(Item::ConfirmBulk, Category::Layout, "Confirm closing several tabs", "close other tabs right bulk ask"),
     info(Item::MiddleClick, Category::Layout, "Middle click closes a tab", "mouse wheel button close"),
     info(Item::Spaces, Category::Layout, "Spaces", "workspaces create edit delete reorder colour icon theme alt"),
+    info(Item::SpaceButton, Category::Layout, "Show the space button", "space button initial letter tile tab strip sidebar hide"),
     info(Item::TabSleep, Category::Layout, "Put inactive tabs to sleep after", "sleep suspend discard memory inactive background minutes"),
     info(Item::SleepExceptions, Category::Layout, "Never sleep", "sleep exceptions sites hosts allow list suspend"),
     info(Item::TabArchive, Category::Layout, "Archive unused tabs after", "archive old tabs hours days never"),
@@ -363,14 +365,14 @@ pub(crate) fn section_title(item: Item) -> Option<&'static str> {
         Item::SecurityHttps => "Security",
         Item::PrivacyPermissions => "Permissions and data",
         // Shields
-        Item::PrivacyPolicies => "Defaults",
-        Item::Exceptions => "Sites",
+        Item::PrivacyPolicies => "For every site",
+        Item::Exceptions => "For single sites",
         Item::FilterLists => "Filter lists",
         // Languages
         Item::TranslateOffer => "Translation",
         // Motion
         Item::ReduceMotion => "Accessibility",
-        Item::MotionPreset => "Motion",
+        Item::MotionPreset => "Animations",
         Item::MotionAdvanced => "Advanced",
         _ => return None,
     })
@@ -588,7 +590,7 @@ pub(crate) fn protection_status(p: &PrivacySettings) -> String {
     let v = effective(p);
     let yn = |b: bool, yes: &'static str, no: &'static str| if b { yes } else { no };
     let mut s = format!(
-        "Protection: {} \u{b7} {} \u{b7} {} \u{b7} {} \u{b7} {}",
+        "{}: {} \u{b7} {} \u{b7} {} \u{b7} {}",
         mode_name(p.mode),
         yn(v.content_blocking, "trackers and ads blocked", "trackers and ads not blocked"),
         yn(v.third_party_cookies, "third-party cookies blocked", "third-party cookies allowed"),
@@ -884,10 +886,10 @@ mod tests {
     #[test]
     fn status_line_reports_actual_state() {
         let mut p = PrivacySettings::default();
-        assert!(protection_status(&p).starts_with("Protection: Standard"));
+        assert!(protection_status(&p).starts_with("Standard: trackers and ads blocked"));
         change_policy(&mut p, |v| v.content_blocking = false);
         let s = protection_status(&p);
-        assert!(s.starts_with("Protection: Custom") && s.contains("trackers and ads not blocked"), "{s}");
+        assert!(s.starts_with("Custom: trackers and ads not blocked"), "{s}");
     }
 
     #[test]

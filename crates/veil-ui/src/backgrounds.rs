@@ -729,17 +729,22 @@ fn fbm(x: f32, y: f32, seed: u32, octaves: u32) -> f32 {
     sum / norm
 }
 
+/// The ground of Nero's wallpapers in Light mode: the default tone's page colour (Tide).
+const LIGHT_GROUND: [f32; 3] = [0x21 as f32 / 255.0, 0x2E as f32 / 255.0, 0x42 as f32 / 255.0];
+
 /// RGB (0..1) pixels, row-major.
 pub(crate) fn pixels(style: Style, bg: [f32; 3], hue: f32, dark: bool, w: u32, h: u32) -> Vec<[f32; 3]> {
-    // Nero's wallpapers are fixed pictures (no theme colours, no clock veil: the page's shade
-    // does that), only a little grain against banding.
+    // Nero's wallpapers are drawn on the page's tone (no clock veil: the page's shade does that),
+    // with only a little grain against banding. Light has no dark tone of its own: it takes the
+    // default one.
+    let base = if dark { bg } else { LIGHT_GROUND };
     let fixed = match style {
-        Style::Nero => Some(nero_wall(w, h)),
-        Style::Dune => Some(dune_wall(w, h)),
-        Style::Silk => Some(silk_wall(w, h)),
+        Style::Nero => Some(nero_wall(base, w, h)),
+        Style::Dune => Some(dune_wall(base, w, h)),
+        Style::Silk => Some(silk_wall(base, w, h)),
         // Eclipse and Contours as in the prototype (the old settings values map onto them).
-        Style::Eclipse => Some(eclipse_wall(w, h)),
-        Style::Contours => Some(contour_wall(w, h)),
+        Style::Eclipse => Some(eclipse_wall(base, w, h)),
+        Style::Contours => Some(contour_wall(base, w, h)),
         Style::Ambient => Some(ambient_wall(bg, hue, w, h)),
         _ => None,
     };
@@ -1211,13 +1216,18 @@ mod tests {
     }
 
     #[test]
-    fn nero_styles_are_theme_independent_and_map_to_the_settings() {
+    fn nero_styles_take_the_tone_and_map_to_the_settings() {
         for (bg, style) in [(NtpBackground::Nero, Style::Nero), (NtpBackground::Dune, Style::Dune), (NtpBackground::Silk, Style::Silk)] {
             assert_eq!(source(bg, ""), Some(Source::Generated(style)));
             assert_eq!(style.setting(), bg);
         }
-        let a = pixels(Style::Dune, [0.0; 3], 0.1, true, 48, 30);
-        let b = pixels(Style::Dune, [0.9; 3], 0.6, false, 48, 30);
-        assert_eq!(a, b);
+        // Never near-black on a lighter tone, the same picture in Light whatever the page colour.
+        let bg = [0x21 as f32 / 255.0, 0x28 as f32 / 255.0, 0x34 as f32 / 255.0];
+        for style in [Style::Nero, Style::Dune, Style::Silk, Style::Eclipse, Style::Contours] {
+            let mean = |bg| pixels(style, bg, 0.1, true, 48, 30).iter().map(|&c| lum(c)).sum::<f32>() / (48.0 * 30.0);
+            assert!(mean(bg) > 0.7 * lum(bg), "{style:?}: {}", mean(bg));
+            assert!(mean(bg) > mean([0.0; 3]), "{style:?}");
+            assert_eq!(pixels(style, [0.9; 3], 0.6, false, 48, 30), pixels(style, [0.8; 3], 0.6, false, 48, 30), "{style:?}");
+        }
     }
 }

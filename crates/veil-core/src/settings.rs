@@ -534,6 +534,9 @@ pub struct TabsSettings {
     /// Move unpinned tabs to the archive after this long without being selected (PRD TAB-02,
     /// D-022). Archived tabs are searchable and restorable from the archive.
     pub archive_after: ArchiveAfter,
+    /// Show the current space's button in the tab strip or sidebar (D-046; off by default: spaces
+    /// switch with Alt+1 to Alt+9, Ctrl+K and from Settings).
+    pub space_button: bool,
 }
 
 /// Inactivity before an unpinned tab is archived (D-022).
@@ -639,6 +642,7 @@ impl Default for TabsSettings {
             sleep_after_min: 30,
             sleep_exceptions: Vec::new(),
             archive_after: ArchiveAfter::default(),
+            space_button: false,
         }
     }
 }
@@ -1302,17 +1306,17 @@ impl BlackVariant {
 
     pub fn palette(self) -> BlackPalette {
         match self {
-            Self::Graphite => BlackPalette { void: "#131313", surf: "#1c1c1c", raised: "#232323", lift: "#2a2a2a", well: "#202020", t1: "#ededed", t2: "#a3a3a3", t3: "#919191" },
+            Self::Graphite => BlackPalette { void: "#1e1e1e", surf: "#282828", raised: "#303030", lift: "#393939", well: "#2c2c2c", t1: "#f8f8f8", t2: "#d9d9d9", t3: "#ababab" },
             // void = the site's --frame hsl(218 30% 8.4%), surf = its --bg hsl(218 28% 5%).
-            Self::Navy => BlackPalette { void: "#0f141c", surf: "#090c10", raised: "#161c26", lift: "#1e2531", well: "#0a0e14", t1: "#e9ecf1", t2: "#aab1be", t3: "#8790a0" },
-            Self::Neutral => BlackPalette { void: "#060607", surf: "#0c0c0e", raised: "#141417", lift: "#1b1b1f", well: "#020203", t1: "#f3f3f5", t2: "#a9a9b2", t3: "#878791" },
-            Self::Warm => BlackPalette { void: "#080706", surf: "#0e0c0b", raised: "#171412", lift: "#1f1b18", well: "#030202", t1: "#f5f1eb", t2: "#b1aaa1", t3: "#8d867c" },
-            Self::Cool => BlackPalette { void: "#05070a", surf: "#0a0d11", raised: "#12161c", lift: "#191e25", well: "#020304", t1: "#f0f3f7", t2: "#a4acb7", t3: "#828a96" },
+            Self::Navy => BlackPalette { void: "#181e2a", surf: "#212834", raised: "#29303c", lift: "#333a46", well: "#252c38", t1: "#f7f8fa", t2: "#d6d9df", t3: "#a8abb1" },
+            Self::Neutral => BlackPalette { void: "#19191d", surf: "#212124", raised: "#28282c", lift: "#323235", well: "#242428", t1: "#f8f8f9", t2: "#d9d9da", t3: "#aaaaac" },
+            Self::Warm => BlackPalette { void: "#1d1915", surf: "#25201c", raised: "#2d2824", lift: "#36312d", well: "#292420", t1: "#f9f8f8", t2: "#dbd8d7", t3: "#adaaa8" },
+            Self::Cool => BlackPalette { void: "#141a20", surf: "#1c2228", raised: "#232a2f", lift: "#2d3339", well: "#1f262b", t1: "#f7f8f9", t2: "#d6d9dc", t3: "#a8abae" },
             Self::Oled => BlackPalette { void: "#000000", surf: "#000000", raised: "#0f0f11", lift: "#18181b", well: "#000000", t1: "#f3f3f5", t2: "#a9a9b2", t3: "#878791" },
-            Self::Tide => BlackPalette { void: "#0c1728", surf: "#142032", raised: "#1a273a", lift: "#202f44", well: "#172335", t1: "#f2f5f8", t2: "#b2bbc8", t3: "#969fad" },
-            Self::Moss => BlackPalette { void: "#0c1b15", surf: "#14231d", raised: "#1b2b25", lift: "#20332c", well: "#172721", t1: "#f2f5f4", t2: "#b3bdb9", t3: "#96a19d" },
-            Self::Dusk => BlackPalette { void: "#20121a", surf: "#291b23", raised: "#31222a", lift: "#392832", well: "#2c1e26", t1: "#f6f3f5", t2: "#c2b7bd", t3: "#a69ba1" },
-            Self::Ember => BlackPalette { void: "#20140e", surf: "#291d17", raised: "#31241d", lift: "#392b23", well: "#2c201a", t1: "#f6f4f3", t2: "#c1b8b4", t3: "#a69c97" },
+            Self::Tide => BlackPalette { void: "#172438", surf: "#212e42", raised: "#29374b", lift: "#334156", well: "#253246", t1: "#f6f9fc", t2: "#d3dae3", t3: "#a6adb6" },
+            Self::Moss => BlackPalette { void: "#162821", surf: "#21322b", raised: "#293b34", lift: "#33453e", well: "#25362f", t1: "#f6f9f8", t2: "#d4dbd8", t3: "#a8b0ad" },
+            Self::Dusk => BlackPalette { void: "#2f1e27", surf: "#392831", raised: "#42303a", lift: "#4c3a44", well: "#3d2c35", t1: "#faf7f9", t2: "#dfd6db", t3: "#b2aaae" },
+            Self::Ember => BlackPalette { void: "#302017", surf: "#3a2a22", raised: "#43322a", lift: "#4d3c33", well: "#3e2e25", t1: "#faf8f6", t2: "#dfd7d4", t3: "#b2aaa7" },
         }
     }
 
@@ -1401,7 +1405,7 @@ impl AccentPreset {
             Self::Coral => "#ee8a72",
             Self::Rose => "#e58bb0",
             Self::Pearl => "#d9d5ce",
-            Self::Graphite => "#8a8f98",
+            Self::Graphite => "#9ba0a9",
         }
     }
 }
@@ -1940,6 +1944,7 @@ mod tests {
         let mut s = Settings::default();
         assert_eq!(s.spaces.len(), 1);
         assert_eq!(s.tabs.archive_after, ArchiveAfter::Hours24);
+        assert!(!s.tabs.space_button, "the space button is asked for, never there by itself");
         s.spaces = vec![
             SpaceDef { id: 0, ..SpaceDef::default() },
             SpaceDef { id: 3, name: "  Work\u{7}  ".into(), icon: "x".repeat(40), ..SpaceDef::default() },

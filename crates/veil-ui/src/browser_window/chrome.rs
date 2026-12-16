@@ -1,4 +1,4 @@
-﻿//! Rendering of the browser window: layouts, tab strip, sidebar, palette overlay, native pages.
+//! Rendering of the browser window: layouts, tab strip, sidebar, palette overlay, native pages.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -2226,9 +2226,10 @@ impl BrowserWindow {
         })
     }
 
-    fn site_info_overlay(&mut self, top: f32, left: f32, viewport_h: f32, c: &Colors, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn site_info_overlay(&mut self, top: f32, left: f32, window: &Window, c: &Colors, cx: &mut Context<Self>) -> Option<AnyElement> {
         let info = self.site_panel.clone()?;
-        let panel_top = self.addr_anchor.get().map_or(top + 2.0, |b| f32::from(b.bottom()) + 4.0);
+        let viewport_h = f32::from(window.viewport_size().height);
+        let (panel_left, panel_top) = self.site_panel_at(window).unwrap_or((left, top + 2.0));
         let weak = cx.entity().downgrade();
         let reload_weak = weak.clone();
         let measure = canvas(move |bounds, _, cx| overlays::report_overlay(&weak, Surface::Site, bounds, cx), |_, _, _, _| {})
@@ -2252,7 +2253,7 @@ impl BrowserWindow {
                 .id("site-info")
                 .absolute()
                 .top(px(panel_top))
-                .left(px(self.addr_anchor.get().map_or(left, |b| f32::from(b.left()))))
+                .left(px(panel_left))
                 .child(panel)
                 .into_any_element(),
         )
@@ -2359,7 +2360,7 @@ impl BrowserWindow {
 
     /// Menu separator: 1 DIP line with 4 DIP margins.
     fn popup_sep(&self, mc: &MenuColors) -> Div {
-        let d = div().h(px(1.)).bg(mc.sep);
+        let d = div().h(px(1.)).flex_none().bg(mc.sep);
         if super::shell::enabled() { d.my(px(crate::nero_pop::PAD)).mx(px(crate::nero_pop::PAD)) } else { d.my(px(4.)).mx(px(6.)) }
     }
 
@@ -2446,6 +2447,13 @@ impl BrowserWindow {
                 }
             }));
         let h_est = Self::menu_height(&items);
+        // A window too low for the list: it scrolls inside the room the stack gave it.
+        if let Some(p) = self.popup.as_ref()
+            && let Some(r) = self.overlays.rect(p.overlay)
+            && r.h + 1.0 < h_est
+        {
+            list = list.max_h(px(r.h)).overflow_y_scroll().track_scroll(&p.scroll);
+        }
         for (i, it) in items.into_iter().enumerate() {
             if it.sep_before {
                 list = list.child(self.popup_sep(&mc));
@@ -2627,19 +2635,20 @@ impl BrowserWindow {
 
     fn render_error_page(&self, title: &str, detail: Option<&LoadErrorInfo>, button: &'static str, c: &Colors, cx: &mut Context<Self>) -> Div {
         let (elevated, border, text) = (c.elevated, c.border, c.text);
-        let mut col = div().flex().flex_col().gap(px(8.)).w(px(c.size * 37.)).max_w_full().px(px(16.));
+        let mut col = div().flex().flex_col().items_center().text_center().gap(px(8.)).w(px(c.size * 37.)).max_w_full().px(px(16.));
         col = col.child(div().font_family(crate::theme::TITLE_FONT).text_size(px(c.size + 7.)).font_weight(FontWeight::SEMIBOLD).text_color(c.text).child(title.to_owned()));
         if let Some(e) = detail {
             col = col
-                .child(div().text_size(px(c.size)).text_color(c.text2).child(e.text.clone()))
+                .child(div().max_w(px(c.size * 32.)).text_size(px(c.size)).line_height(px(c.size * 1.5)).text_color(c.text2).child(super::error_help(e.code, &super::host_of_url(&e.url))))
                 .child(
                     div()
+                        .max_w_full()
                         .text_size(px(c.size - 1.))
                         .text_color(c.text3)
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .text_ellipsis()
-                        .child(e.url.clone()),
+                        .child(e.text.clone()),
                 );
         }
         let retry = focusable(
@@ -2657,7 +2666,8 @@ impl BrowserWindow {
                 .child(button),
             c,
             act(cx, |this, window, cx| this.run(Cmd::Reload, window, cx)),
-        );
+        )
+        .border_color(c.text.opacity(0.14));
         let _ = elevated;
         col = col.child(div().mt(px(16.)).flex().child(retry));
         native_page(c).pb(px(64.)).child(col)
@@ -2676,8 +2686,6 @@ impl BrowserWindow {
                     .items_center()
                     .rounded(px(c.radius_md))
                     .bg(if primary { elevated } else { transparent_black() })
-                    .border_1()
-                    .border_color(border)
                     .text_size(px(c.size))
                     .text_color(text)
                     .hover(move |s| s.bg(border))
@@ -2685,16 +2693,19 @@ impl BrowserWindow {
                 c,
                 action,
             )
+            .border_color(text.opacity(0.14))
         };
         let shown: String = format!("{}{path}", veil_core::routes::SCHEME);
         let col = div()
             .flex()
             .flex_col()
+            .items_center()
+            .text_center()
             .gap(px(8.))
             .w(px(c.size * 37.))
             .max_w_full()
             .px(px(16.))
-            .child(div().font_family(crate::theme::TITLE_FONT).text_size(px(c.size + 7.)).font_weight(FontWeight::SEMIBOLD).text_color(c.text).child("This page doesn't exist."))
+            .child(div().font_family(crate::theme::TITLE_FONT).text_size(px(c.size + 7.)).font_weight(FontWeight::SEMIBOLD).text_color(c.text).child("This page doesn't exist"))
             .child(div().text_size(px(c.size - 1.)).text_color(c.text3).overflow_hidden().whitespace_nowrap().text_ellipsis().child(shown))
             .child(
                 div()
@@ -3136,7 +3147,7 @@ impl Render for BrowserWindow {
         if let Some(o) = self.omni_overlay(top, left, &c, cx) {
             root = root.child(o);
         }
-        if let Some(sp) = self.site_info_overlay(top, left, f32::from(window.viewport_size().height), &c, cx) {
+        if let Some(sp) = self.site_info_overlay(top, left, window, &c, cx) {
             root = root.child(sp);
         }
         if let Some(tr) = self.translate_overlay(cx) {

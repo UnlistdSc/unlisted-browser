@@ -11,6 +11,15 @@ use super::{Confirm, Dialog, DlFilter, LibraryView, Menu, MenuItem};
 use crate::library_window::LibraryPage;
 use crate::settings_window::settings::controls::{Act, ButtonKind, Pal, button, error_text, interactive, note, tnum};
 
+/// The rail of every list page (History, Bookmarks, Downloads, Privacy): as wide as Settings'.
+pub(crate) const RAIL_W: f32 = 232.;
+pub(crate) const RAIL_ROW: f32 = 34.;
+
+/// The accent line at the left edge of a rail's chosen row.
+pub(crate) fn rail_mark(p: &Pal) -> Div {
+    div().absolute().left(px(-1.)).top(px((RAIL_ROW - 2. - 16.) / 2.)).w(px(2.)).h(px(16.)).rounded_full().bg(p.accent)
+}
+
 thread_local! {
     /// Set by `render`: the viewport is narrower than 760 px (rail collapsed, content padding 20).
     pub(super) static NARROW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -237,8 +246,9 @@ impl LibraryView {
             .child(div().flex().flex_none().gap(px(8.)).child(a).children(b))
     }
 
-    /// Rail row (36): label, optional count; selected rows are filled.
-    pub(super) fn rail_item(
+    /// Rail row (34): label, optional count. The chosen one as in Settings: filled, with the accent
+    /// line at its left edge.
+    pub(crate) fn rail_item(
         id: impl Into<ElementId>,
         label: &str,
         count: Option<usize>,
@@ -247,12 +257,11 @@ impl LibraryView {
         p: &Pal,
         act: Act,
     ) -> Stateful<Div> {
-        let (hover, text) = (p.st.hover, p.text);
-        // Nero: the chosen row is marked by an accent tick and full-strength text, not a fill.
+        let (hover, text, fill) = (p.st.hover, p.text, p.st.selected);
         let el = div()
             .id(id)
             .relative()
-            .h(px(36.))
+            .h(px(RAIL_ROW))
             .pl(px(12. + indent))
             .pr(px(8.))
             .flex()
@@ -263,18 +272,18 @@ impl LibraryView {
             .border_1()
             .border_color(gpui::transparent_black())
             .text_color(if selected { p.text } else { p.text2 })
-            .when(selected, |d| d.font_weight(FontWeight::MEDIUM))
+            .when(selected, move |d| d.bg(fill).font_weight(FontWeight::MEDIUM))
             .when(!selected, move |d| d.hover(move |s| s.bg(hover).text_color(text)))
-            .when(selected, |d| d.child(div().absolute().left(px(2.)).top(px(10.)).w(px(2.)).h(px(14.)).rounded(px(1.)).bg(p.accent)))
+            .when(selected, |d| d.child(rail_mark(p)))
             .child(div().min_w_0().truncate().child(SharedString::from(label.to_owned())))
             .children(count.map(|n| tnum(div().text_size(px(12.)).text_color(p.text3).child(SharedString::from(n.to_string())))));
         interactive(el, true, p, act)
     }
 
-    pub(super) fn rail_shell(p: &Pal, width: f32) -> Stateful<Div> {
+    pub(crate) fn rail_shell(p: &Pal) -> Stateful<Div> {
         div()
             .id("rail")
-            .w(px(width))
+            .w(px(RAIL_W))
             .flex_none()
             .h_full()
             .flex()
@@ -286,7 +295,7 @@ impl LibraryView {
     }
 
     /// Centred content column, at most 960 wide, 32 px side padding (20 below 760 px, A7.2).
-    pub(super) fn content_shell(inner: impl IntoElement) -> Div {
+    pub(crate) fn content_shell(inner: impl IntoElement) -> Div {
         if crate::browser_window::renaissance_enabled() {
             return div().flex_1().min_w_0().min_h(px(0.)).flex().justify_center().child(
                 div().w_full().max_w(px(840.)).h_full().flex().flex_col().px(px(16.)).pt(px(8.)).child(inner),
@@ -599,14 +608,10 @@ impl LibraryView {
     }
 }
 
-/// Empty state: Renaissance shows one muted line, classic the illustrated state.
+/// Empty state (`library_window::empty_page`; classic has its illustrated one).
 pub(super) fn empty(glyph: &'static str, title: &str, hint: Option<&str>, p: &Pal) -> AnyElement {
     if !crate::browser_window::renaissance_enabled() {
         return crate::settings_window::settings::fx::empty_state(glyph, title, hint, p);
     }
-    let text = match hint {
-        Some(h) => format!("{title}. {h}"),
-        None => title.to_owned(),
-    };
-    div().w_full().pt(px(24.)).text_size(px(13.)).text_color(p.text3).child(SharedString::from(text)).into_any_element()
+    crate::library_window::empty_page(glyph, title, hint, p)
 }

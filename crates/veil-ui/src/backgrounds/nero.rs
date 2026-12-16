@@ -1,19 +1,21 @@
 //! The Nero wallpapers, ported from the HTML prototype's generators (
 //! `genWall`): Nero (a soft light from above), Dune (lit dune ridges at dusk) and Silk (folded
-//! cloth). Fixed dark colours, whatever the theme. Every function is a pure function of the
-//! size; the prototype's 1440 x 900 canvas is the reference the shapes are scaled from.
+//! cloth). They are drawn on the page's own tone (`base`, D-046): the shapes and their light are
+//! the prototype's, the ground is never blacker than the window around it. Every function is a pure
+//! function of its inputs; the prototype's 1440 x 900 canvas is the reference for the shapes.
 
 const REF_W: f32 = 1440.0;
 const REF_H: f32 = 900.0;
 
 type Rgb = [f32; 3];
 
-fn hex(v: u32) -> Rgb {
-    [((v >> 16) & 255) as f32 / 255.0, ((v >> 8) & 255) as f32 / 255.0, (v & 255) as f32 / 255.0]
-}
-
 fn rgb(r: f32, g: f32, b: f32) -> Rgb {
     [r / 255.0, g / 255.0, b / 255.0]
+}
+
+/// `c` made lighter or darker by the factor `k`.
+fn tone(c: Rgb, k: f32) -> Rgb {
+    [c[0] * k, c[1] * k, c[2] * k]
 }
 
 /// `colour` over `under` with alpha `a`.
@@ -45,10 +47,9 @@ fn radial_t(x: f32, y: f32, cx: f32, cy: f32, r0: f32, r1: f32) -> f32 {
     (((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r0) / (r1 - r0)
 }
 
-/// Nero: near-black with a very soft light falling from above the middle.
-pub(super) fn nero_wall(w: u32, h: u32) -> Vec<Rgb> {
-    let base = hex(0x060607);
-    let g = [(0.0, [1.0; 3], 0.11), (0.55, [1.0; 3], 0.025), (1.0, [1.0; 3], 0.0)];
+/// Nero: the tone alone with a soft light falling from above the middle.
+pub(super) fn nero_wall(base: Rgb, w: u32, h: u32) -> Vec<Rgb> {
+    let g = [(0.0, [1.0; 3], 0.16), (0.55, [1.0; 3], 0.045), (1.0, [1.0; 3], 0.0)];
     let mut out = Vec::with_capacity((w * h) as usize);
     for yi in 0..h {
         for xi in 0..w {
@@ -69,10 +70,12 @@ fn dune_y(k: usize, x: f32) -> f32 {
 }
 
 /// Dune: a dusk sky with a low glow and five lit ridges.
-pub(super) fn dune_wall(w: u32, h: u32) -> Vec<Rgb> {
-    let sky = [(0.0, hex(0x030202), 1.0), (0.7, hex(0x0b0604), 1.0), (1.0, hex(0x1a0c06), 1.0)];
+pub(super) fn dune_wall(base: Rgb, w: u32, h: u32) -> Vec<Rgb> {
+    let warm = rgb(224.0, 132.0, 92.0);
+    let sky = [(0.0, tone(base, 0.92), 1.0), (0.7, over(tone(base, 1.12), warm, 0.10), 1.0), (1.0, over(tone(base, 1.25), warm, 0.26), 1.0)];
     let haze = [(0.0, rgb(255.0, 140.0, 70.0), 0.34), (0.25, rgb(255.0, 110.0, 50.0), 0.10), (0.6, rgb(255.0, 100.0, 50.0), 0.03), (1.0, rgb(255.0, 100.0, 50.0), 0.0)];
-    let fills = [hex(0x1a0f0a), hex(0x110a07), hex(0x0b0705), hex(0x060404), hex(0x020202)];
+    // The far ridge keeps some of the dusk; each nearer one is a step deeper.
+    let fills = [over(tone(base, 1.14), warm, 0.14), over(tone(base, 1.0), warm, 0.08), over(tone(base, 0.88), warm, 0.04), tone(base, 0.77), tone(base, 0.66)];
     let sx = REF_W / w as f32;
     let sy = REF_H / h as f32;
     // Ridge heights per column, in output pixels.
@@ -112,7 +115,8 @@ pub(super) fn dune_wall(w: u32, h: u32) -> Vec<Rgb> {
 }
 
 /// Silk: a folded cloth lit from the upper left (height field, normals, diffuse and specular).
-pub(super) fn silk_wall(w: u32, h: u32) -> Vec<Rgb> {
+pub(super) fn silk_wall(base: Rgb, w: u32, h: u32) -> Vec<Rgb> {
+    let ground = tone(base, 0.8);
     let th = -0.52f32;
     let (ct, st) = (th.cos(), th.sin());
     let hf = |x: f32, y: f32| -> f32 {
@@ -142,23 +146,23 @@ pub(super) fn silk_wall(w: u32, h: u32) -> Vec<Rgb> {
             let (vx, vy) = (u - 0.42, v - 0.1);
             let vig = (1.05 - (vx * vx * 1.6 + vy * vy * 1.4)).clamp(0.0, 1.0);
             let s = (0.015 + 0.55 * dif * dif * dif + 0.55 * spec) * vig;
-            out.push([(6.0 + s * 240.0) / 255.0, (6.0 + s * 234.0) / 255.0, (7.0 + s * 226.0) / 255.0]);
+            out.push(screen(ground, rgb(240.0, 236.0, 232.0), s));
         }
     }
     out
 }
 
-/// Eclipse: a huge dark disk whose upper edge glows (a thin hot rim fading to the sides, a
+/// Eclipse: a huge deep disk whose upper edge glows (a thin hot rim fading to the sides, a
 /// warm atmosphere above it). The prototype's default wallpaper.
-pub(super) fn eclipse_wall(w: u32, h: u32) -> Vec<Rgb> {
+pub(super) fn eclipse_wall(base: Rgb, w: u32, h: u32) -> Vec<Rgb> {
     let glow = [
         (0.0, rgb(255.0, 214.0, 170.0), 0.0),
         (0.06, rgb(255.0, 214.0, 170.0), 0.42),
         (0.1, rgb(255.0, 170.0, 110.0), 0.16),
         (0.3, rgb(255.0, 130.0, 70.0), 0.045),
-        (1.0, [0.0; 3], 0.0),
+        (1.0, rgb(255.0, 130.0, 70.0), 0.0),
     ];
-    let disk = [(0.0, hex(0x0d0a08), 1.0), (1.0, hex(0x010101), 1.0)];
+    let disk = [(0.0, tone(base, 0.82), 1.0), (1.0, tone(base, 0.58), 1.0)];
     let rim = [(0.0, rgb(255.0, 230.0, 200.0), 0.0), (0.5, rgb(255.0, 240.0, 220.0), 0.95), (1.0, rgb(255.0, 230.0, 200.0), 0.0)];
     let big_r = REF_W * 0.98;
     let (cx, cy) = (REF_W * 0.5, REF_H * 0.80 + big_r);
@@ -168,7 +172,7 @@ pub(super) fn eclipse_wall(w: u32, h: u32) -> Vec<Rgb> {
         for xi in 0..w {
             let (x, y) = ((xi as f32 + 0.5) * s, (yi as f32 + 0.5) * REF_H / h as f32);
             let dist = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt();
-            let mut c = [0.0f32; 3];
+            let mut c = base;
             let (gc, ga) = stops(&glow, (dist - big_r * 0.96) / (big_r * 1.5 - big_r * 0.96));
             c = over(c, gc, ga);
             let d = (dist - big_r) / s; // signed distance to the edge in pixels (outside > 0)
@@ -189,10 +193,9 @@ pub(super) fn eclipse_wall(w: u32, h: u32) -> Vec<Rgb> {
     out
 }
 
-/// Contour: iso-lines of a smooth field on near-black, every fifth one stronger, with a dark
-/// vignette (a topographic map).
-pub(super) fn contour_wall(w: u32, h: u32) -> Vec<Rgb> {
-    let base = hex(0x060607);
+/// Contour: iso-lines of a smooth field on the tone, every fifth one stronger, fading out
+/// towards the edges (a topographic map).
+pub(super) fn contour_wall(base: Rgb, w: u32, h: u32) -> Vec<Rgb> {
     let field = |x: f32, y: f32| -> f32 {
         (x * 0.0042 + (y * 0.003).sin() * 1.6).sin()
             + (y * 0.0051 - x * 0.0013).cos() * 0.9
@@ -216,7 +219,7 @@ pub(super) fn contour_wall(w: u32, h: u32) -> Vec<Rgb> {
             let lvl = idx.round().clamp(0.0, 25.0);
             let d_px = (idx - lvl).abs() * 0.2 / g;
             let major = lvl as i32 % 5 == 0;
-            let (width, alpha) = if major { (1.1, 0.22) } else { (0.9, 0.10) };
+            let (width, alpha) = if major { (1.1, 0.30) } else { (0.9, 0.15) };
             let cov = (width * 0.5 + 0.5 - d_px).clamp(0.0, 1.0);
             let mut c = over(base, line, cov * alpha);
             let t = radial_t(x, y, REF_W / 2.0, REF_H * 0.4, REF_H * 0.2, REF_H * 1.0);
@@ -379,25 +382,28 @@ pub(super) fn ambient_wall(bg: Rgb, th: f32, w: u32, h: u32) -> Vec<Rgb> {
 mod tests {
     use super::*;
 
+    /// Navy's page colour.
+    const BASE: Rgb = [0.129, 0.157, 0.204];
+
     #[test]
-    fn eclipse_has_a_lit_rim_on_black() {
+    fn eclipse_has_a_lit_rim_on_the_tone() {
         let (w, h) = (144, 90);
-        let px = eclipse_wall(w, h);
+        let px = eclipse_wall(BASE, w, h);
         let lum = |i: usize| px[i][0] + px[i][1] + px[i][2];
-        // The brightest pixel sits on the arc (centre column, about 80 % down), the top is black.
+        // The brightest pixel sits on the arc (centre column, about 80 % down), the top is the tone.
         let col = (w / 2) as usize;
         let best = (0..h as usize).max_by(|&a, &b| lum(a * w as usize + col).total_cmp(&lum(b * w as usize + col))).unwrap();
         assert!((60..85).contains(&best), "{best}");
-        assert!(lum(col) < 0.02);
+        assert!((lum(col) - (BASE[0] + BASE[1] + BASE[2])).abs() < 0.05, "{}", lum(col));
         assert!(lum(best * w as usize + col) > 1.0);
     }
 
     #[test]
-    fn contour_lines_stand_out_of_a_dark_page() {
-        let px = contour_wall(144, 90);
+    fn contour_lines_stand_out_of_the_page() {
+        let px = contour_wall(BASE, 144, 90);
         let max = px.iter().map(|p| p[0]).fold(0.0f32, f32::max);
         let mean = px.iter().map(|p| p[0]).sum::<f32>() / px.len() as f32;
-        assert!(max > 0.1 && mean < 0.08, "{max} {mean}");
+        assert!(max > BASE[0] + 0.1 && mean < BASE[0] + 0.05, "{max} {mean}");
     }
 
     fn mean(px: &[Rgb]) -> f32 {
@@ -405,31 +411,32 @@ mod tests {
     }
 
     #[test]
-    fn nero_is_near_black_and_lighter_at_the_top() {
+    fn nero_is_the_tone_and_lighter_at_the_top() {
         let (w, h) = (96, 60);
-        let px = nero_wall(w, h);
+        let px = nero_wall(BASE, w, h);
         assert_eq!(px.len(), (w * h) as usize);
         let top = mean(&px[(w / 2) as usize..(w / 2 + 1) as usize]);
         let bottom = mean(&px[((h - 1) * w + w / 2) as usize..((h - 1) * w + w / 2 + 1) as usize]);
-        assert!(top > bottom && top < 0.2 && bottom < 0.05, "{top} {bottom}");
+        assert!(top > bottom && top < 0.32 && bottom >= mean(&[BASE]) - 0.01, "{top} {bottom}");
     }
 
     #[test]
     fn dune_has_lit_ridges_and_a_dark_foot() {
         let (w, h) = (144, 90);
-        let px = dune_wall(w, h);
+        let px = dune_wall(BASE, w, h);
         let bottom = mean(&px[((h - 1) * w) as usize..(h * w) as usize]);
         let band = mean(&px[(55 * w) as usize..(75 * w) as usize]);
-        assert!(bottom < 0.03, "{bottom}");
+        // Deeper than the page, but never black.
+        assert!((0.08..0.14).contains(&bottom), "{bottom}");
         assert!(band > bottom, "{band} {bottom}");
     }
 
     #[test]
-    fn silk_is_dark_with_highlights() {
-        let px = silk_wall(96, 60);
+    fn silk_is_the_tone_with_highlights() {
+        let px = silk_wall(BASE, 96, 60);
         let max = px.iter().map(|p| p[0]).fold(0.0f32, f32::max);
-        // As in the prototype: a very dark cloth whose folds catch a little light.
-        assert!(mean(&px) < 0.2 && max > 0.12, "{} {max}", mean(&px));
+        // As in the prototype: a dark cloth whose folds catch a little light.
+        assert!(mean(&px) < 0.28 && max > 0.2, "{} {max}", mean(&px));
         assert!(px.iter().all(|p| p.iter().all(|v| (0.0..=1.0).contains(v))));
     }
 }

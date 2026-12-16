@@ -180,6 +180,9 @@ pub(crate) fn reveal(item: Item) {
 }
 
 /// "1,234".
+/// What the browser connects to on its own, line by line (the public copy of docs/SECURITY.md).
+const CONNECTIONS_URL: &str = "https://github.com/UnlistdSc/unlisted-browser/blob/main/docs/SECURITY.md";
+
 fn group_thousands(n: usize) -> String {
     let s = n.to_string();
     let mut out = String::new();
@@ -253,6 +256,7 @@ fn is_row_item(item: Item) -> bool {
             | Item::LastTab
             | Item::ConfirmBulk
             | Item::MiddleClick
+            | Item::SpaceButton
             | Item::TabSleep
             | Item::TabArchive
             | Item::ShowClock
@@ -309,7 +313,7 @@ fn card(p: &Pal, rows: Vec<Div>) -> Div {
 fn group_title(text: &str, p: &Pal) -> Div {
     if p.ren.is_some_and(|r| r.nero) {
         // Quiet: a sentence-case header in the muted ink.
-        return div().px(px(2.)).pb(px(8.)).child(crate::theme::section_label(text, p.text2));
+        return div().pb(px(8.)).child(crate::theme::section_label(text, p.text2));
     }
     if p.ren.is_some() {
         return div()
@@ -355,15 +359,6 @@ pub(crate) fn chapter(n: usize, of: usize, label: &str, p: &Pal) -> Div {
                 .child(div().w(px(22.)).h(px(1.)).bg(p.text.opacity(0.15)))
                 .child(SharedString::from(label.to_owned())),
         )
-}
-
-fn group(p: &Pal, title: &str, children: impl IntoIterator<Item = impl IntoElement>) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(4.))
-        .child(heading(SharedString::from(title.to_owned()), p))
-        .child(div().flex().flex_col().gap(px(2.)).children(children))
 }
 
 impl SettingsView {
@@ -1238,7 +1233,14 @@ impl SettingsView {
                 toggle("middle-click", st.tabs.middle_click_closes, true, p, set(|s| s.tabs.middle_click_closes = !s.tabs.middle_click_closes)),
             )
             .into_any_element(),
-            Item::Spaces => Self::item_spaces(st, p, cx),
+            Item::Spaces => self.item_spaces(st, p),
+            Item::SpaceButton => row(
+                p,
+                "Show the space button",
+                Some("The current space's icon and name at the start of the tabs. A click lists the spaces."),
+                toggle("space-button", st.tabs.space_button, true, p, set(|s| s.tabs.space_button = !s.tabs.space_button)),
+            )
+            .into_any_element(),
             Item::TabSleep => {
                 let cur = st.tabs.sleep_after_min;
                 let opts = [(0u16, "Never"), (5, "5 minutes"), (15, "15 minutes"), (30, "30 minutes"), (60, "1 hour"), (120, "2 hours"), (240, "4 hours")]
@@ -1680,7 +1682,7 @@ impl SettingsView {
         ];
         self.select_row(
             "new-tab-style",
-            "New tab page",
+            "A new tab shows",
             Some("Home shows the time, a search field and your favourite sites over a background. Empty shows nothing."),
             opts,
             p,
@@ -1812,7 +1814,8 @@ impl SettingsView {
             let strong = p.st.border_strong;
             let el = div()
                 .id(("engine", i))
-                .w(px(172.))
+                .flex_1()
+                .min_w(px(172.))
                 .h(px(44.))
                 .px(px(12.))
                 .flex()
@@ -1883,7 +1886,8 @@ impl SettingsView {
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(group(p, "Protection preset", rows))
+            .children(self.own_heading("Protection preset", p))
+            .child(div().flex().flex_col().gap(px(2.)).children(rows))
             .when_some(self.privacy_notice.clone(), |d, n| d.child(note(n, p)))
             .into_any_element()
     }
@@ -1959,8 +1963,8 @@ impl SettingsView {
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(heading("Shields", p))
-            .child(note("Defaults for every site. Change a single site from the shield in the toolbar.", p))
+            .children(self.own_heading("Shields for every site", p))
+            .child(note("A single site can be changed from the shield in the toolbar.", p))
             .child(row(p, "Trackers & ads", Some(trackers_note), trackers))
             .child(row(
                 p,
@@ -2271,8 +2275,12 @@ impl SettingsView {
             .into_any_element()
     }
 
-    fn item_spaces(st: &Settings, p: &Pal, cx: &mut Context<Self>) -> AnyElement {
-        let _ = cx;
+    /// The page's section title already names the item; in search results nothing does.
+    fn own_heading(&self, text: &'static str, p: &Pal) -> Option<Div> {
+        (!self.query.trim().is_empty()).then(|| heading(text, p))
+    }
+
+    fn item_spaces(&self, st: &Settings, p: &Pal) -> AnyElement {
         let n = st.spaces.len();
         let rows = st.spaces.iter().enumerate().map(|(i, sp)| {
             let id = sp.id;
@@ -2289,9 +2297,10 @@ impl SettingsView {
                     for c in cols.iter().take(3) {
                         d = d.child(div().flex_1().h_full().bg(gpui::rgb(((c.0 as u32) << 16) | ((c.1 as u32) << 8) | c.2 as u32)));
                     }
-                    d.into_any_element()
+                    Some(d)
                 }
-                _ => div().w(px(28.)).h(px(14.)).rounded(px(veil_design::radius::CONTROL)).border_1().border_color(p.border).into_any_element(),
+                // No colour of its own: nothing to show.
+                _ => None,
             };
             let glyph = crate::space_ops::glyph(sp);
             div()
@@ -2301,7 +2310,7 @@ impl SettingsView {
                 .gap(px(10.))
                 .child(div().w(px(24.)).flex_none().flex().justify_center().text_color(p.text).child(crate::space_ops::mark(&glyph, 16., p.text)))
                 .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_color(p.text).child(SharedString::from(sp.name.clone())))
-                .child(chip)
+                .children(chip)
                 .child(button(("space-up", i), "Up", ButtonKind::Normal, i > 0, p, up))
                 .child(button(("space-down", i), "Down", ButtonKind::Normal, i + 1 < n, p, down))
                 .child(btn("space-edit", "Edit", true, Cmd::EditSpace(id)))
@@ -2311,7 +2320,7 @@ impl SettingsView {
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(heading("Spaces", p))
+            .children(self.own_heading("Spaces", p))
             .child(note("Each space has its own tabs. Switch with Alt+1 to Alt+9.", p))
             .children(rows)
             .child(div().flex().pt(px(4.)).child(button("space-new", "New space", ButtonKind::Normal, true, p, Rc::new(|_: &mut Window, cx: &mut App| crate::app::run_in_active_window(cx, Cmd::NewSpace)))))
@@ -2599,9 +2608,16 @@ impl SettingsView {
             .child(kv("Profile", profile))
             .child(kv(
                 "Privacy",
-                "Unlisted sends no telemetry. Every connection the browser makes on its own is listed in docs/SECURITY.md."
-                    .to_owned(),
+                "Unlisted sends no telemetry. Every connection it makes on its own is written down, and anyone can read the list.".to_owned(),
             ))
+            .child(div().flex().pt(px(4.)).child(button(
+                "about-connections",
+                "See every connection",
+                ButtonKind::Normal,
+                true,
+                p,
+                Rc::new(|_: &mut Window, cx: &mut App| super::account_page::open_in_tab(cx, CONNECTIONS_URL)),
+            )))
             .into_any_element()
     }
 

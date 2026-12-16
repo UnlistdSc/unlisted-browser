@@ -214,6 +214,9 @@ pub struct BrowserWindow {
     addr_focused: bool,
     /// Bounds of the toolbar address bar (anchors the suggestions and site panel).
     addr_anchor: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    /// The toolbar's shield button, and whether the site panel was opened from it.
+    shield_anchor: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    site_from_shield: bool,
     applied_material: Option<crate::material::Effective>,
     tab_filter: Entity<TextInput>,
     tab_scroll: ScrollHandle,
@@ -404,9 +407,23 @@ pub(crate) fn host_of_url(url: &str) -> String {
 fn error_copy(code: i32) -> &'static str {
     match code {
         -299..=-200 => "Your connection to this site isn't private",
-        -105 | -137 => "Site can't be reached",
+        -105 | -137 | -102 | -118 | -7 => "Site can't be reached",
         -106 => "You're offline",
         _ => "This page couldn't load",
+    }
+}
+
+/// What happened and what to try, for a person (the engine's own code stays below in small print).
+fn error_help(code: i32, host: &str) -> String {
+    match code {
+        -299..=-200 => format!("The certificate of {host} is not valid, so someone could read or change what you send. Try again later, and don't enter passwords here."),
+        -105 | -137 => format!("No site answers at {host}. Check the address for a typing mistake."),
+        -106 => "Check your network or Wi-Fi, then try again.".to_owned(),
+        -102 => format!("{host} refused the connection. It may be down for a moment."),
+        -118 | -7 => format!("{host} took too long to answer. It may be busy, or your connection slow."),
+        -310 => format!("{host} keeps sending the page in a circle. Clearing its cookies often helps."),
+        -100 | -101 | -324 => format!("{host} closed the connection before the page arrived."),
+        _ => "Something went wrong while loading it. Trying again often helps.".to_owned(),
     }
 }
 
@@ -533,6 +550,8 @@ impl BrowserWindow {
             glide_row: false,
             addr_focused: false,
             addr_anchor: Rc::new(Cell::new(None)),
+            shield_anchor: Rc::new(Cell::new(None)),
+            site_from_shield: false,
             applied_material: None,
             tab_filter,
             tab_scroll: ScrollHandle::new(),
@@ -1431,6 +1450,7 @@ impl BrowserWindow {
             }
             AddressBarEvent::ContextMenu(pos) => self.open_address_menu(*pos, window, cx),
             AddressBarEvent::LockClicked => {
+                self.site_from_shield = false;
                 self.toggle_site_info(window, cx);
             }
             AddressBarEvent::TranslateClicked => self.toggle_translate(window, cx),
@@ -1901,6 +1921,11 @@ mod tests {
         assert_eq!(error_copy(-105), "Site can't be reached");
         assert_eq!(error_copy(-137), "Site can't be reached");
         assert_eq!(error_copy(-106), "You're offline");
-        assert_eq!(error_copy(-7), "This page couldn't load");
+        assert_eq!(error_copy(-7), "Site can't be reached");
+        assert_eq!(error_copy(-2), "This page couldn't load");
+        for code in [-2, -7, -100, -102, -105, -106, -202, -310] {
+            let t = error_help(code, "example.com");
+            assert!(t.ends_with('.') && !t.contains("ERR_"), "{t}");
+        }
     }
 }
